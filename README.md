@@ -75,7 +75,7 @@ docker compose exec backend alembic upgrade head
 ## Local verification
 
 The single command that runs the same verification locally as in
-the remote CI (RF-9) is:
+the remote CI is:
 
 ```bash
 ./scripts/verify.sh [backend|frontend|database|stack|all]
@@ -131,3 +131,7 @@ For the full configuration surface, see `docs/architecture/` and the active spec
 - `docs/architecture/` — architecture overview, system, database, authentication, security, infrastructure.
 - `docs/decisions/` — Architecture Decision Records (ADRs).
 - `docs/specs/` — Spec-Driven Development specs, plans and tasks.
+
+## License
+
+Released under the MIT License. See [LICENSE](LICENSE) for details.

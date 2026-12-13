@@ -4,10 +4,8 @@ Revision ID: 0002_annotations_and_comments
 Revises: 0001_initial_schema
 Create Date: 2026-10-08 00:00:00.000000
 
-This is the **second** migration of the Foundation spec (T8, RF-14).
-It builds on the book-core schema created by ``0001_initial_schema``
-(T7) and introduces the two social-interaction tables defined in
-``docs/architecture/database.md`` §10–§16:
+Builds on ``0001_initial_schema`` to add the two collaborative
+reading tables defined in ``docs/architecture/database.md`` §10–§16:
 
 * ``annotations`` — a text range inside a paragraph that a user has
   marked as either a ``highlight`` or a ``note``.
@@ -47,20 +45,10 @@ Invariants enforced at the database level (§2.7 of database.md):
 Foreign keys
 ------------
 
-``annotations`` and ``comments`` both reference ``users.id``. The
-``users`` table is created in T9, not in T7 or T8; the initial
-Foundation split (plan §1, §7) puts the social machinery in
-follow-up revisions to keep each migration small and reviewable.
-PostgreSQL rejects a foreign key to a table that does not exist
-yet, so the ``user_id`` column is created here **without** the
-``REFERENCES users(id)`` clause. T9 (``0003_users_styles_audit``)
-adds the foreign key with ``op.create_foreign_key(...)`` against
-the now-existing ``users`` table. The column type (UUID), the
-``NOT NULL`` constraint and the indexes that depend on it
-(``annotations(user_id, created_at)``, ``comments(user_id, created_at)``)
-are introduced here, so T9 only needs the FK definition itself.
-This is the same pattern Alembic recommends for "expand → migrate
-→ contract" (§26 of database.md).
+``annotations`` and ``comments`` both reference ``users.id``. Because
+``users`` is created in ``0003_users_styles_audit``, the ``user_id``
+columns and their indexes are created here and the ``REFERENCES
+users(id)`` foreign keys are added in ``0003_users_styles_audit``.
 
 Indexes
 -------
@@ -84,8 +72,8 @@ documented in §21 are covered as soon as the tables exist:
 Design notes
 ------------
 
-* **UUID primary keys** (§2.3 of database.md). Same convention as
-  T7: ``postgresql.UUID`` with ``server_default=gen_random_uuid()``.
+* **UUID primary keys** (§2.3 of database.md): ``postgresql.UUID``
+  with ``server_default=gen_random_uuid()``.
 * **Timestamps** (§2.4 of database.md). All timestamps are
   ``TIMESTAMP WITH TIME ZONE`` (``sa.DateTime(timezone=True)``).
   ``created_at`` and ``updated_at`` are set to ``now()`` by default
@@ -124,7 +112,7 @@ depends_on: str | None = None
 
 
 def upgrade() -> None:
-    """Create the annotations and comments tables (T8, RF-14)."""
+    """Create the annotations and comments tables."""
     # ------------------------------------------------------------------
     # annotations (§10–§14)
     # ------------------------------------------------------------------
@@ -136,11 +124,8 @@ def upgrade() -> None:
     # ``end_offset`` does not exceed the paragraph's UTF-16 length
     # (§12 — the database cannot know the paragraph's length).
     #
-    # The ``user_id`` column is intentionally **not** a foreign key:
-    # the ``users`` table is created in T9 (see the module docstring
-    # for the rationale). The column type and the indexes that
-    # depend on it are introduced here so T9 only has to add the
-    # ``REFERENCES users(id)`` constraint.
+    # ``user_id`` FK to ``users(id)`` is added in ``0003_users_styles_audit``
+    # once ``users`` exists; the column and indexes are created here.
     op.create_table(
         "annotations",
         sa.Column(
@@ -155,13 +140,8 @@ def upgrade() -> None:
             sa.ForeignKey("paragraphs.id", ondelete="RESTRICT"),
             nullable=False,
         ),
-        # ``user_id`` is the application-layer pointer to the
-        # application user that owns the annotation. The column is
-        # NOT NULL because every annotation must have an owner; the
-        # FK to ``users(id)`` is added in T9 once the ``users`` table
-        # exists. The application is the authority on which user_id
-        # values are valid (database.md §19 — the application is the
-        # authorisation authority).
+        # ``user_id`` points to the owning application user; its FK to
+        # ``users(id)`` is added in ``0003_users_styles_audit``.
         sa.Column(
             "user_id",
             postgresql.UUID(as_uuid=True),
@@ -251,9 +231,7 @@ def upgrade() -> None:
     # foreign key inside a CHECK, and adding a trigger would exceed
     # the "no speculative machinery" guidance of §21.
     #
-    # ``user_id`` is again intentionally **not** a foreign key: the
-    # ``users`` table is created in T9 (see the module docstring
-    # and the matching note on ``annotations.user_id`` above).
+    # ``user_id`` FK to ``users(id)`` is added in ``0003_users_styles_audit``.
     op.create_table(
         "comments",
         sa.Column(
@@ -320,27 +298,9 @@ def upgrade() -> None:
     )
     op.create_index("ix_comments_parent_comment_id", "comments", ["parent_comment_id"])
 
-    # ------------------------------------------------------------------
-    # T9 will introduce, in a subsequent migration, the rest of the
-    # "Initial Schema" of database.md §30:
-    #
-    # * ``users`` (with FKs to the reference-style tables and a
-    #   unique ``keycloak_subject``).
-    # * The three reference-style tables (``handwriting_fonts``,
-    #   ``ink_styles``, ``paper_textures``).
-    # * ``audit_events`` (append-only).
-    #
-    # Once ``users`` exists, T9 will add the foreign keys from
-    # ``annotations.user_id`` and ``comments.user_id`` to
-    # ``users.id`` via ``op.create_foreign_key(...)``. The column
-    # definitions and the indexes that depend on ``user_id`` are
-    # already in place after this migration, so T9 only needs the
-    # FK statements themselves.
-    # ------------------------------------------------------------------
-
 
 def downgrade() -> None:
-    """Drop the annotations and comments tables (T8, RF-14).
+    """Drop the annotations and comments tables.
 
     The drops happen in the reverse order of the creates so foreign
     key constraints are not violated. ``comments`` references

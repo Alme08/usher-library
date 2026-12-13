@@ -1,22 +1,10 @@
-"""Integration tests for the real connectivity probes (spec 002 / T2, RF-3(b)).
+"""Integration tests for the real connectivity probes.
 
-These tests exercise :func:`app.infrastructure.probes.check_postgres`
-and :func:`app.infrastructure.probes.check_redis` against the
-throwaway stack documented in ``plan.md`` §5
-(``usher_verify_net``, ``usher-verify-db``, ``usher-verify-redis``),
-not against fakes. The unit suite ``tests/test_probes.py`` already
-covers the *behaviour* of the probes (translation from exception to
-``CheckResult``) with doubles; the value of running the probes here is
-that the real asyncpg and redis-py code paths are exercised against
-real servers, and the failure cases prove that the dependency name
-("postgres" / "redis") is preserved when the dependency is down — the
-same contract the readiness endpoint and the entrypoint rely on to
-identify the broken dependency (RF-7, RF-9).
-
-The disposable stack recipe lives in ``plan.md`` §5 and is driven by
-``scripts/verify.sh database``. Activating this suite requires
-``USHER_RUN_INTEGRATION=1``; otherwise the integration tests are
-skipped (see ``conftest.py``).
+Exercises :func:`app.infrastructure.probes.check_postgres` and
+:func:`app.infrastructure.probes.check_redis` against the disposable
+PostgreSQL and Redis containers driven by ``scripts/verify.sh database``
+(opt-in via ``USHER_RUN_INTEGRATION=1``). Confirms real driver paths
+succeed on healthy services and preserve dependency names on failure.
 """
 
 from __future__ import annotations
@@ -99,7 +87,7 @@ class TestPostgresProbeAgainstDisposable:
         # Negative case: a port with no listener. The probe must NOT
         # raise and must return a ``CheckResult`` whose ``name`` is
         # exactly "postgres" — that is the contract the readiness
-        # endpoint and the entrypoint rely on (RF-7, RF-9).
+        # endpoint and the entrypoint rely on.
         # 127.0.0.1:1 is reserved and never accepts connections on the
         # CI runner, so the connect call returns ECONNREFUSED almost
         # immediately, well within ``probe_timeout_seconds``.
@@ -113,7 +101,7 @@ class TestPostgresProbeAgainstDisposable:
         )
         result = await check_postgres(settings)
         assert result.name == "postgres", (
-            "the failing probe must still name 'postgres' so RF-7 can "
+            "the failing probe must still name 'postgres' so callers can "
             "identify the broken dependency"
         )
         assert result.ok is False, (
@@ -139,14 +127,14 @@ class TestRedisProbeAgainstDisposable:
     async def test_check_redis_failure_names_the_dependency(self) -> None:
         # Negative case: a port with no listener. The probe must NOT
         # raise and must return a ``CheckResult`` whose ``name`` is
-        # exactly "redis" — same contract as above (RF-7, RF-9).
+        # exactly "redis" — same contract as above.
         settings = Settings(
             redis_url="redis://127.0.0.1:1/0",
             probe_timeout_seconds=1.0,
         )
         result = await check_redis(settings)
         assert result.name == "redis", (
-            "the failing probe must still name 'redis' so RF-7 can "
+            "the failing probe must still name 'redis' so callers can "
             "identify the broken dependency"
         )
         assert result.ok is False, (

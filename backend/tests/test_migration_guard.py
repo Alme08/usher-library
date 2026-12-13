@@ -1,29 +1,10 @@
-"""Tests for the pure migration guard domain function (RF-16).
+"""Tests for the pure migration guard domain function.
 
-The migration guard is the piece of logic that decides what to do when
-the backend starts up against a PostgreSQL database that may be in any
-of three states:
-
-* **Empty database** — no tables at all. We should ``apply`` migrations
-  from scratch (the typical first run on a clean volume).
-* **Database already at a known revision** — Alembic's ``alembic_version``
-  table exists and records a revision. We should ``apply`` only the
-  migrations that are still pending (RF-4).
-* **Database with user tables but no ``alembic_version``** — somebody
-  provisioned the schema manually (or the volume pre-dates Alembic).
-  Applying migrations blindly here would corrupt the schema and possibly
-  lose data; the guard must ``abort`` the start-up with a clear message
-  (RF-16, criteria 4).
-
-The decision itself must be a **pure** function so the rule can be
-unit-tested without touching PostgreSQL (RNF-2). The infrastructure
-layer is responsible for *collecting* the inputs (``hasAlembicVersion``
-and ``hasUserTables``); the domain layer is responsible for *deciding*
-what to do.
-
-The tests in this module cover only the decision function. The I/O
-wiring (``alembic upgrade head`` after ``apply``; log + exit non-zero
-after ``abort``) is exercised in ``test_startup.py`` with mocks.
+Covers the three observable startup database states: empty database
+(``apply``), database with ``alembic_version`` (``apply`` pending
+revisions), and database with user tables but no ``alembic_version``
+(``abort`` to protect existing data). Runs purely offline without
+PostgreSQL; startup I/O wiring is tested in ``test_startup.py``.
 """
 
 from __future__ import annotations
@@ -60,7 +41,7 @@ class TestDbState:
 
 
 class TestDecideMigrationAction:
-    """``decideMigrationAction`` covers the three observable states (RF-16)."""
+    """``decideMigrationAction`` covers the three observable states."""
 
     def test_empty_database_means_apply(self) -> None:
         # A fresh volume (no tables at all) is the expected state on
@@ -91,7 +72,7 @@ class TestDecideMigrationAction:
     def test_user_tables_without_alembic_history_means_abort(self) -> None:
         # The dangerous state: there are tables in the schema but
         # Alembic has never recorded a revision. The guard must refuse
-        # to auto-migrate (RF-16) so a developer can decide whether
+        # to auto-migrate so a developer can decide whether
         # to baseline the schema (``alembic stamp head``) or wipe the
         # volume. Applying migrations here would almost certainly
         # collide with the existing objects and lose data.
@@ -117,7 +98,7 @@ class TestDecideMigrationAction:
                 DbState(hasAlembicVersion=True, hasUserTables=True),
                 "apply",
             ),
-            # User tables without alembic history -> abort (RF-16).
+            # User tables without alembic history -> abort.
             (
                 DbState(hasAlembicVersion=False, hasUserTables=True),
                 "abort",
@@ -144,9 +125,7 @@ class TestMigrationGuardIsPure:
     """``decideMigrationAction`` must not depend on external state."""
 
     def test_decision_is_deterministic_for_same_input(self) -> None:
-        # Pure functions return equal outputs for equal inputs (P3 of
-        # the constitution: the domain stays free of framework
-        # dependencies and side effects).
+        # Pure functions return equal outputs for equal inputs with no side effects.
         state = DbState(hasAlembicVersion=False, hasUserTables=True)
         first = decideMigrationAction(state)
         second = decideMigrationAction(state)

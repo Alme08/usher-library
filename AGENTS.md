@@ -39,6 +39,7 @@ Lee únicamente el archivo relevante cuando la tarea toque ese dominio; no cargu
 - Si descubres un conflicto arquitectónico o falta una decisión: para y pregunta, no lo resuelvas en silencio.
 - Nunca leas ni busques con grep en `dist/`, `node_modules/`, `*.lock`, `package-lock.json`, `*.min.js`. Para dependencias usa `npm ls <paquete>`.
 - Aprendizajes técnicos nuevos y vigentes: una línea en `docs/learnings.md`.
+- Comentarios y docstrings en código/config: en inglés, explicando el *porqué* vigente; sin referencias de proceso (`RF-n`, `spec 00X`, `plan §`, `T5`) ni narración histórica.
 
 ## Límites (requieren confirmación y ADR si aplica)
 Nueva dependencia importante · nuevo servicio de infraestructura · cambio de modelo de datos · cambio de autenticación o roles/permisos · cambio del modelo de anotaciones · nueva superficie pública de API · nueva funcionalidad de seguridad.

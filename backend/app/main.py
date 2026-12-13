@@ -16,15 +16,12 @@ from app.api.health import router as health_router
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application.
 
-    Only the health router is mounted for T2; the rest of the API
-    surface lands in later tasks. Keeping the mount explicit here
-    means the dependency graph of the application stays auditable.
+    Routers are mounted explicitly here so the application's dependency
+    graph stays auditable.
     """
     application = FastAPI(
         title="Usher Library API",
         version="0.1.0",
-        # The health endpoint is the only one shipped in T2; mounting
-        # the router keeps `/health` discoverable in the OpenAPI docs.
     )
     application.include_router(health_router)
     return application

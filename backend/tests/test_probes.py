@@ -1,10 +1,8 @@
-"""Tests for the connectivity probes used by the `/health` endpoint (RF-9).
+"""Tests for the connectivity probes used by the `/health` endpoint.
 
-These tests verify the *mapping* from connection failures to
-`CheckResult` (so the readiness endpoint can identify which
-dependency is unavailable, RF-7) without actually opening a socket
-to PostgreSQL or Redis. The async clients are monkey-patched so the
-tests run offline (RNF-2).
+Verifies the mapping from connection failures to `CheckResult` without
+opening real sockets; async clients are monkey-patched so tests run
+offline.
 """
 
 from __future__ import annotations
@@ -60,7 +58,7 @@ class TestPostgresProbe:
         with patch("app.infrastructure.probes.asyncpg.connect", _fake_connect):
             result = await check_postgres(settings)
 
-        # Assert: the failure is captured, not propagated (RF-7, RF-9).
+        # Assert: the failure is captured, not propagated.
         assert result.name == "postgres"
         assert result.ok is False
         assert result.detail is not None
@@ -177,7 +175,7 @@ class TestDefaultProbes:
     async def test_default_probes_callables_return_check_results(self) -> None:
         # Each callable must be awaitable and return a `CheckResult`
         # when invoked. Patching the underlying clients keeps the test
-        # offline (RNF-2).
+        # offline.
 
         class _FakeAsyncpgConnection:
             async def execute(self, _query: str) -> str:

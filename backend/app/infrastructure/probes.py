@@ -1,21 +1,13 @@
 """Connectivity probes for the `/health` endpoint.
 
-This module is the only place allowed to know *how* to reach
-PostgreSQL and Redis. The domain layer must stay free of any client
-library (constitution, P3), so the rest of the application only sees
-the `CheckResult` produced here.
+This module is the only place that knows how to reach PostgreSQL and
+Redis; the domain layer stays free of client libraries and sees only
+`CheckResult`. Probes are injected via a FastAPI dependency so tests
+can substitute fakes without touching the network.
 
-The probes are exposed as async callables returning a `CheckResult`
-so the HTTP layer can `await` them in parallel. The probe list is
-injected into the health endpoint through a FastAPI dependency, which
-is the seam tests use to substitute fakes without touching the
-network (RNF-2).
-
-Every probe is intentionally *non-raising*: any failure (connection
-refused, DNS error, timeout, authentication failure...) is captured
-and rendered as a `CheckResult` with ``ok=False`` and a short human
-readable ``detail``. That contract is what lets the readiness
-endpoint identify *which* dependency is down (RF-7, RF-9).
+Every probe is non-raising: connection, DNS, timeout, and auth failures
+are captured as `CheckResult(ok=False, detail=...)` so `/health` and
+startup can identify which dependency is down.
 """
 
 from __future__ import annotations
@@ -61,7 +53,7 @@ def _format_detail(exc: BaseException) -> str:
     The string deliberately avoids newlines and embeds the exception
     type so the developer can tell at a glance whether the failure
     is a connection refused, a DNS error, an auth failure or a query
-    timeout (RF-7, RF-8).
+    timeout.
     """
     message = str(exc).strip() or "(no message)"
     # Collapse newlines to spaces so the JSON response stays on one line.
@@ -70,13 +62,11 @@ def _format_detail(exc: BaseException) -> str:
 
 
 async def check_postgres(settings: Settings) -> CheckResult:
-    """Probe PostgreSQL connectivity with a short timeout (RF-9).
+    """Probe PostgreSQL connectivity with a short timeout.
 
-    The probe opens an ``asyncpg`` connection, executes ``SELECT 1``
-    and closes the connection. Any failure (DNS, auth, timeout, server
-    error) is converted to a ``CheckResult(name="postgres", ok=False,
-    detail=...)`` so the readiness endpoint can identify the broken
-    dependency (RF-7). The connection timeout is taken from
+    Opens an ``asyncpg`` connection, runs ``SELECT 1``, and closes it.
+    Any failure is converted to ``CheckResult(name="postgres", ok=False,
+    detail=...)`` so callers can identify the failing dependency. Uses
     ``settings.probe_timeout_seconds`` so a hanging server cannot stall
     the response.
     """
@@ -107,14 +97,12 @@ async def check_postgres(settings: Settings) -> CheckResult:
 
 
 async def check_redis(settings: Settings) -> CheckResult:
-    """Probe Redis connectivity with a short timeout (RF-9).
+    """Probe Redis connectivity with a short timeout.
 
-    The probe constructs an async Redis client from the configured URL
-    and issues a ``PING``. Any failure (DNS, connection refused, auth) is
-    converted to a ``CheckResult(name="redis", ok=False, detail=...)``
-    so the readiness endpoint can identify the broken dependency
-    (RF-7). The client is closed on every path to avoid leaks across
-    repeated health checks.
+    Constructs an async Redis client from the configured URL and issues
+    ``PING``. Any failure is converted to ``CheckResult(name="redis",
+    ok=False, detail=...)`` so callers can identify the failing
+    dependency. The client is closed on every path to avoid leaks.
     """
     timeout = settings.probe_timeout_seconds
     try:

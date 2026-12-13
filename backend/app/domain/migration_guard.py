@@ -1,31 +1,19 @@
-"""Pure migration-guard domain function (RF-16).
+"""Pure migration-guard domain function.
 
-This module belongs to the ``domain`` layer, which must stay free of
-FastAPI, SQLAlchemy, Alembic and PostgreSQL imports (constitution, P3).
-The function defined here is the decision rule the backend uses when it
-boots against a database whose history is unknown:
+This module belongs to the ``domain`` layer and stays free of FastAPI,
+SQLAlchemy, Alembic, and PostgreSQL imports. It decides how startup
+should handle a database whose migration history is unknown:
 
-* **Empty database** — no tables at all. The guard returns
-  ``"apply"`` so Alembic creates the full Initial Schema on first run
-  (RF-14).
-* **Database with ``alembic_version``** — Alembic has been here
-  before. The guard returns ``"apply"`` and Alembic applies only the
-  revisions that are still pending (RF-4, RF-15).
-* **Database with user tables but no ``alembic_version``** — somebody
-  provisioned the schema by hand, or the volume pre-dates Alembic.
-  Applying migrations blindly here would collide with the existing
-  objects and risk losing data, so the guard returns ``"abort"`` and
-  the entrypoint logs a clear message and exits non-zero (RF-16).
+* **Empty database** — no tables at all → ``"apply"`` so Alembic
+  creates the initial schema.
+* **Database with ``alembic_version``** — Alembic already manages it →
+  ``"apply"`` so Alembic runs only pending revisions.
+* **Database with user tables but no ``alembic_version``** — schema
+  predates or bypassed Alembic → ``"abort"`` so startup logs a clear
+  message and exits non-zero without touching existing data.
 
-The ``"skip"`` literal exists for completeness so the function's
-signature covers every observable terminal state of an Alembic run
-("nothing to do" is a valid, if currently unused, outcome that the
-infrastructure layer may report if it inspects the database after the
-decision and finds no pending revisions).
-
-Keeping this function pure makes the rule trivially unit-testable
-without any infrastructure (RNF-2, RNF-5) and gives the entrypoint a
-stable contract for what to do at start-up time.
+The ``"skip"`` literal is included for completeness to represent an
+already-up-to-date state when inspected by infrastructure code.
 """
 
 from __future__ import annotations
@@ -64,20 +52,18 @@ MigrationAction = Literal["apply", "skip", "abort"]
 def decideMigrationAction(dbState: DbState) -> MigrationAction:
     """Decide what the entrypoint should do with the database state.
 
-    The rule (RF-16, plan §2):
+    The rule:
 
     * Empty database (``hasUserTables=False``) → ``"apply"``.
-      This is the typical first ``docker compose up`` against a fresh
-      data volume; Alembic creates the full Initial Schema.
+      Typical first ``docker compose up`` against a fresh volume;
+      Alembic creates the initial schema.
     * ``alembic_version`` present (``hasAlembicVersion=True``) →
-      ``"apply"``. The function does not care whether pending
-      revisions exist; that question is for Alembic to answer at
-      upgrade time. Returning ``"apply"`` here is the safe default:
-      when there is nothing to do Alembic is a no-op.
+      ``"apply"``. Alembic determines whether pending revisions exist
+      and is a no-op when already at head.
     * User tables present *and* no Alembic history
       (``hasAlembicVersion=False`` and ``hasUserTables=True``) →
-      ``"abort"``. The entrypoint logs a clear message and exits
-      non-zero without modifying schema or data (RF-16).
+      ``"abort"``. Entrypoint logs a clear message and exits non-zero
+      without modifying schema or data.
 
     Args:
         dbState: Snapshot of the database collected by the

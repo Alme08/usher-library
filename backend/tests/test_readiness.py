@@ -1,9 +1,8 @@
 """Tests for the pure readiness aggregation domain function.
 
-The domain layer must remain free of framework dependencies (see
-docs/constitution.md, principle 3). These tests therefore import only
-the pure `aggregateReadiness` function and its supporting data types.
-They must pass without any infrastructure service running.
+The domain layer stays free of framework dependencies; these tests
+import only `aggregateReadiness` and its data types and run without
+any infrastructure service.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ from app.domain.readiness import (
 
 
 class TestAggregateReadiness:
-    """Behavior of `aggregateReadiness` per the spec (RF-9)."""
+    """Behavior of `aggregateReadiness`."""
 
     def test_all_checks_ok_reports_ready(self) -> None:
         checks = [
@@ -38,8 +37,7 @@ class TestAggregateReadiness:
         ]
         report = aggregateReadiness(checks)
         assert report.ready is False
-        # The failing probe is preserved in the report so the developer
-        # can identify which dependency is unavailable (RF-7, RF-9).
+        # The failing probe is preserved so callers can identify the failing dependency.
         assert report.checks == checks
         assert failing in report.checks
 

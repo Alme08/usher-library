@@ -1,15 +1,9 @@
 """Integration test configuration.
 
-These tests talk to a real PostgreSQL and Redis. They are skipped
-unless the runner opts in with ``USHER_RUN_INTEGRATION=1`` so the
-default ``pytest -q`` of AGENTS.md keeps running offline (RNF-2):
-spec 002 §2.5 / plan §5.
-
-The disposable stack lives outside ``docker compose`` by design
-(plan §2.4): no port is published and the developer volume
-``usher_postgres_data`` is never touched. The exact recipe lives in
-``plan.md`` §5; ``scripts/verify.sh database`` (T3) drives it from
-CI while ``USHER_RUN_INTEGRATION=1``.
+These tests talk to a real PostgreSQL and Redis and are skipped unless
+``USHER_RUN_INTEGRATION=1`` is set so default ``pytest -q`` stays
+offline. The disposable stack runs outside ``docker compose`` via
+``scripts/verify.sh database`` and never touches ``usher_postgres_data``.
 """
 
 from __future__ import annotations
@@ -22,7 +16,7 @@ INTEGRATION_FLAG = "USHER_RUN_INTEGRATION"
 
 _REASON = (
     "integration tests are skipped by default; set "
-    f"{INTEGRATION_FLAG}=1 to enable them (spec 002 / plan §5)."
+    f"{INTEGRATION_FLAG}=1 to enable them."
 )
 
 

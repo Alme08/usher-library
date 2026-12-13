@@ -3,7 +3,7 @@
 This module is the single place where configuration values enter the
 backend. All other modules read settings through `get_settings()` so
 they never reach for `os.environ` directly. This keeps secrets out of
-source code and makes the configuration surface auditable (RF-17).
+source code and makes the configuration surface auditable.
 
 Only non-sensitive, environment-driven configuration lives here. Real
 secrets remain in the local `.env` file which is git-ignored.
@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     # must respond quickly even when a dependency is hanging.
     probe_timeout_seconds: float = Field(default=1.0, ge=0.0)
 
-    # --- Startup dependency wait (RF-7) ---
+    # --- Startup dependency wait ---
     # Total time the backend entrypoint will spend waiting for
     # PostgreSQL and Redis to become reachable before giving up and
     # exiting with a non-zero code. Must be large enough to cover the

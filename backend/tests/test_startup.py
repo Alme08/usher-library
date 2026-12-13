@@ -1,24 +1,9 @@
-"""Tests for the backend startup dependency-wait helper (RF-7).
+"""Tests for the backend startup dependency-wait helper and entrypoint glue.
 
-The startup helper must:
-
-- poll a dependency probe with retries and exponential backoff,
-- give up after a fixed total timeout, and
-- raise an error that *identifies* the failing dependency when it
-  gives up. The backend entrypoint then logs that error and exits
-  non-zero, so the developer sees which dependency never came up.
-
-These tests must run without any real infrastructure (RNF-2). The
-probe, the sleep callable and the monotonic clock are injected,
-which keeps the wall-clock time of the test under control and the
-behaviour deterministic.
-
-The entrypoint glue tests at the bottom of this file additionally
-cover the migration guard wiring (RF-4, RF-16): the entrypoint must
-inspect the database state, decide whether to apply migrations,
-abort on a tables-without-history database, and hand off to
-uvicorn on the happy path. The migration helpers are patched so the
-suite stays infrastructure-free.
+Verifies offline (using injected probes, sleep, and monotonic clock) that
+startup retries dependencies with exponential backoff, respects the total
+timeout, names the failing dependency, applies the migration guard before
+exec'ing uvicorn, and resolves ``alembic.ini`` cleanly.
 """
 
 from __future__ import annotations
@@ -51,7 +36,7 @@ class _Clock:
     The clock advances by the value passed to :meth:`advance` and is
     used by the production helper via dependency injection. It mirrors
     :func:`time.monotonic` so tests can drive the wait deterministically
-    without touching real wall-clock time (RNF-2).
+    without touching real wall-clock time.
     """
 
     def __init__(self, *, start: float = 1000.0) -> None:
@@ -182,7 +167,7 @@ class TestWaitForDependencySuccess:
 
 
 class TestWaitForDependencyTimeout:
-    """`wait_for_dependency` gives up with an informative error (RF-7)."""
+    """`wait_for_dependency` gives up with an informative error."""
 
     @pytest.mark.asyncio
     async def test_raises_when_probe_never_ready(self) -> None:
@@ -207,16 +192,14 @@ class TestWaitForDependencyTimeout:
                 clock=clock,
             )
 
-        # The error must identify the dependency (RF-7).
+        # The error must identify the dependency.
         assert exc_info.value.dependency == "postgres"
         assert exc_info.value.attempts >= 1
         assert exc_info.value.elapsed_seconds >= 0.5
 
     @pytest.mark.asyncio
     async def test_error_message_identifies_dependency(self) -> None:
-        # The stringified error must surface the dependency name so
-        # the entrypoint can log something a developer can act on
-        # (RF-7, RF-8).
+        # The stringified error must surface the dependency name for logs.
         async def _always_down() -> bool:
             return False
 
@@ -336,7 +319,7 @@ class TestWaitForDependencyBackoff:
     async def test_last_delay_is_clamped_by_remaining_budget(self) -> None:
         # Near the end of the timeout, the helper must not schedule a
         # delay longer than the remaining budget — otherwise the total
-        # timeout would silently slip (RF-7 spirit: respect the cap).
+        # timeout would silently slip past the cap.
         probe, _ = _make_recording_probe([False])
         clock = _Clock()
         sleep, delays = _make_sleep_recorder(clock)
@@ -409,7 +392,7 @@ class TestStartupEntrypoint:
     These tests cover the entrypoint glue without actually starting
     uvicorn: the success case is observed by patching ``os.execvp``,
     and the failure case by patching the probe to simulate a missing
-    dependency (RF-7, RF-8).
+    dependency.
     """
 
     @pytest.mark.asyncio
@@ -485,7 +468,7 @@ class TestStartupEntrypoint:
     ) -> None:
         # Postgres never comes up; the entrypoint must NOT exec
         # uvicorn and must surface a non-zero exit code so Compose
-        # marks the container as failed (RF-7, RF-8).
+        # marks the container as failed.
         async def _ok_probe() -> bool:
             return True
 
@@ -528,7 +511,7 @@ class TestStartupEntrypoint:
         assert exit_code == 1
         fake_exec.assert_not_called()
         # The log line must mention the offending dependency by name
-        # so the developer can act on it (RF-7, RF-8).
+        # so the developer can act on it.
         error_calls = fake_logger.error.call_args_list
         assert error_calls, "expected the entrypoint to log an error"
         formatted = " ".join(str(arg) for args in error_calls for arg in args.args)
@@ -566,23 +549,11 @@ class TestStartupEntrypoint:
 class TestStartupMigrationGuard:
     """The entrypoint wires the migration guard into the start-up flow.
 
-    The tests below cover three observable behaviours (RF-4, RF-16):
-
-    * Empty database -> ``_run_alembic_upgrade`` is called and uvicorn
-      is exec'd afterwards (RF-4).
-    * Database with Alembic history -> ``_run_alembic_upgrade`` is
-      still called (only pending revisions will be applied, that is
-      Alembic's responsibility).
-    * Database with user tables but no ``alembic_version`` -> the
-      entrypoint logs a clear error, exits with a non-zero code and
-      does **not** exec uvicorn, run ``_run_alembic_upgrade`` or
-      touch the schema (RF-16).
-    * Alembic failing to apply -> the entrypoint surfaces a non-zero
-      exit code and logs the underlying cause without exec'ing
-      uvicorn (RF-8).
-
-    The migration helpers are patched so the suite does not need a
-    real PostgreSQL (RNF-2).
+    Covers: empty DB and Alembic-managed DB (runs upgrade then execs
+    uvicorn), user tables without ``alembic_version`` (logs error and
+    aborts non-zero without touching schema), and Alembic failure
+    (logs cause and exits non-zero). Migration helpers are patched so
+    tests run offline.
     """
 
     @staticmethod
@@ -693,12 +664,8 @@ class TestStartupMigrationGuard:
     async def test_abort_branch_exits_nonzero_without_modifying_schema(
         self,
     ) -> None:
-        # Tables without history: the entrypoint must NOT call
-        # ``_run_alembic_upgrade`` (RF-16 forbids auto-migration in
-        # this state), must NOT exec uvicorn, and must surface a
-        # non-zero exit code so Compose marks the container as
-        # failed. The log line must mention ``alembic_version`` so a
-        # developer can act on it.
+        # Tables without history: do not auto-migrate or exec uvicorn;
+        # exit non-zero and log ``alembic_version`` so the operator can act.
         async def _tables_without_history(_settings) -> DbState:
             return DbState(hasAlembicVersion=False, hasUserTables=True)
 
@@ -875,21 +842,9 @@ class TestAlembicIniPath:
     """
 
     def test_backend_dir_points_at_backend_root(self) -> None:
-        # ``_BACKEND_DIR`` must be the directory that *contains* ``alembic.ini``
-        # (i.e. ``<repo>/backend/`` on the host and ``/app`` in the image — the
-        # image's ``WORKDIR=/app`` is also the layout's backend root), NOT the
-        # ``app/`` package directory (``<repo>/backend/app`` on the host or
-        # ``/app/app`` in the image). The original bug was
-        # ``Path(__file__).resolve().parent.parent`` which produced the
-        # ``app/`` package directory; this test pins the fix with properties
-        # the buggy derivation cannot satisfy, independent of how many levels
-        # deep the path is or what the leaf directory is named (so the test
-          # works the same in the editable host install and the production-style
-          # image layout introduced by spec 002 / T3).
-        #
-          # The four invariants are layout-agnostic on purpose: they catch the
-          # regression no matter where the repo is checked out or which
-          # ``WORKDIR`` the Dockerfile uses.
+        # ``_BACKEND_DIR`` must be the backend root containing ``alembic.ini``
+        # (``<repo>/backend`` on host, ``/app`` in container), never the
+        # ``app/`` package directory. The invariants below stay layout-agnostic.
         assert _BACKEND_DIR.is_dir(), (
             f"_BACKEND_DIR={_BACKEND_DIR} is not a directory on disk"
         )
@@ -912,7 +867,7 @@ class TestAlembicIniPath:
         alembic_dir = _BACKEND_DIR / "alembic"
         assert alembic_dir.is_dir(), (
             f"{alembic_dir} is not a directory; alembic would fail with "
-            "'No script_location key found in configuration' (RF-4)"
+            "'No script_location key found in configuration'"
         )
         assert (alembic_dir / "env.py").is_file(), (
             f"{alembic_dir}/env.py is missing; alembic/env.py must ship next "
@@ -951,8 +906,7 @@ class TestAlembicIniPath:
         cfg = Config(str(_ALEMBIC_INI))
         script_location = cfg.get_main_option("script_location")
         assert script_location, (
-            "Config built from the resolved ini has no script_location; this "
-            "is the exact failure mode that broke RF-4 in the runtime check."
+            "Config built from the resolved ini must expose a non-empty script_location"
         )
 
         # ``script_location`` is relative to the ini's directory when the ini
@@ -980,14 +934,12 @@ class TestAlembicIniPath:
         cfg = Config(str(_ALEMBIC_INI))
         script = ScriptDirectory.from_config(cfg)
         revisions = list(script.walk_revisions())
-        # Spec 001 ships 3 revisions (0001 / 0002 / 0003). The test fails
-        # fast if the path ever drifts again.
+        # Initial schema ships 3 revisions (0001 / 0002 / 0003) ending at
+        # ``0003_users_styles_audit``.
         assert len(revisions) == 3, (
             f"expected 3 alembic revisions under script_location, got "
             f"{len(revisions)}: {[r.revision for r in revisions]}"
         )
-        # And they end at the documented head revision
-        # ``0003_users_styles_audit`` (RF-13 / RF-14 / T7-T9).
         head_ids = [
             p.stem for p in (_ALEMBIC_INI.parent / "alembic" / "versions").glob(
                 "*.py"

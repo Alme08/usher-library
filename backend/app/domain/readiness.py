@@ -1,13 +1,8 @@
 """Pure readiness aggregation domain function.
 
-This module belongs to the `domain` layer, which must stay free of
-FastAPI, SQLAlchemy, Redis and Keycloak imports (constitution, P3).
-The function defined here takes already-collected probe results and
-turns them into a `ReadinessReport` consumable by the HTTP layer.
-
-Keeping this function pure makes it trivially testable without
-infrastructure (RNF-2, RNF-5) and gives us a stable contract for the
-`GET /health` endpoint (RF-9).
+This module belongs to the `domain` layer and stays free of FastAPI,
+SQLAlchemy, Redis, and Keycloak imports. It aggregates already-collected
+probe results into a `ReadinessReport` consumed by `GET /health`.
 """
 
 from __future__ import annotations

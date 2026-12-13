@@ -1,19 +1,8 @@
-"""Tests for the Alembic configuration and the ``env.py`` wiring (T7).
+"""Tests for the Alembic configuration and ``env.py`` wiring.
 
-The migration environment must:
-
-- read the database URL from the application settings (so the
-  configuration surface stays in one place, RF-17);
-- run in offline mode without needing a live database so that the
-  generated SQL can be inspected statically (RF-13, RF-14);
-- run in online mode against the configured database so that the
-  ``alembic upgrade head`` / ``alembic downgrade base`` cycle works
-  inside the development container (RF-13, plan §4).
-
-These tests deliberately avoid touching a real PostgreSQL: the offline
-SQL generation is the contract that proves the schema is what the
-spec requires (RF-14) and the env reads the right URL (RF-17). RNF-2
-requires the test suite to be runnable without services.
+Verifies offline without a live PostgreSQL instance that ``env.py``
+reads ``DATABASE_URL`` from application settings, emits SQL in offline
+mode, and resolves a single linear migration chain.
 """
 
 from __future__ import annotations
@@ -47,24 +36,19 @@ def _make_config() -> Config:
     The ``output_buffer`` parameter is the buffer Alembic writes the
     offline SQL to (``--sql`` mode). Defaulting it to an in-memory
     ``StringIO`` keeps the test output silent and makes the captured
-    SQL available via ``cfg.output_buffer.getvalue()`` (RNF-2: tests
-    run without services and without polluting the test runner's
-    stdout).
+    SQL available via ``cfg.output_buffer.getvalue()`` without services
+    or polluting stdout.
     """
     if not ALEMBIC_INI.exists():
-        raise AssertionError(
-            f"alembic.ini is missing at {ALEMBIC_INI}; T7 must create it"
-        )
+        raise AssertionError(f"alembic.ini is missing at {ALEMBIC_INI}")
     if not (ALEMBIC_DIR / "env.py").exists():
-        raise AssertionError(
-            f"alembic/env.py is missing at {ALEMBIC_DIR / 'env.py'}; T7 must create it"
-        )
+        raise AssertionError(f"alembic/env.py is missing at {ALEMBIC_DIR / 'env.py'}")
     cfg = Config(str(ALEMBIC_INI), output_buffer=io.StringIO())
     return cfg
 
 
 class TestAlembicFilesExist:
-    """T7 lays down the configuration files. They must be on disk."""
+    """Alembic configuration and script files must exist on disk."""
 
     def test_alembic_ini_exists(self) -> None:
         assert ALEMBIC_INI.exists(), f"missing {ALEMBIC_INI}"
@@ -82,15 +66,14 @@ class TestAlembicFilesExist:
 
 
 class TestAlembicEnvReadsUrlFromSettings:
-    """The env must read the URL from the application settings (RF-17)."""
+    """The env must read the URL from the application settings."""
 
     def test_url_is_overridden_by_application_settings(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # Force a known URL via the environment so the test does not
         # depend on the host's .env file. The env.py must read the
-        # value from the application settings, which in turn read it
-        # from the environment (RF-17).
+        # value from application settings.
         sentinel = "postgresql+asyncpg://tester:tester@test-host:6543/test_db"
         monkeypatch.setenv("DATABASE_URL", sentinel)
         get_settings.cache_clear()  # type: ignore[attr-defined]
@@ -113,7 +96,7 @@ class TestAlembicEnvReadsUrlFromSettings:
 
 
 class TestOfflineMode:
-    """The env must support offline mode (RF-13, RF-14)."""
+    """The env must support offline mode."""
 
     def test_upgrade_head_sql_emits_create_statements(self) -> None:
         cfg = _make_config()
@@ -144,28 +127,16 @@ class TestOfflineMode:
 
 
 class TestOnlineMode:
-    """Online mode must connect via the configured URL.
+    """Online mode URL wiring must resolve from application settings.
 
-    We do not connect to a real database here: the test exercises the
-    code path of ``run_migrations_online`` up to the point where an
-    engine is created from the configured URL and a (failing)
-    connection is attempted. If the URL is not properly read, the
-    engine construction itself will fail.
-
-    A live integration test against PostgreSQL belongs in the runtime
-    verification step (T10) and is explicitly out of scope for the
-    static validation of T7.
+    Live execution against PostgreSQL is covered by the integration
+    suite; this unit test verifies URL injection offline.
     """
 
     def test_engine_uses_application_url(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Pointing the URL at an unreachable host keeps the engine
-        # construction (and the env's URL injection) on the happy path
-        # while guaranteeing the subsequent ``connect()`` raises.
-        # The test only exercises the env wiring: it does not actually
-        # connect to the database (which would require a live
-        # PostgreSQL, RNF-2).
+        # Pointing at an unreachable host verifies env URL injection offline.
         sentinel = "postgresql+asyncpg://noone:nope@127.0.0.1:1/no_db"
         monkeypatch.setenv("DATABASE_URL", sentinel)
         get_settings.cache_clear()  # type: ignore[attr-defined]
@@ -189,18 +160,14 @@ class TestMigrationContext:
         script = ScriptDirectory.from_config(cfg)
         heads = list(script.get_heads())
         assert len(heads) == 1, (
-            f"expected exactly one head migration, got {heads!r}. "
-            "T7 must produce a single initial migration that T8/T9 extend."
+            f"expected exactly one head migration in linear history, got {heads!r}"
         )
 
     def test_initial_migration_has_no_parent(self) -> None:
         # The initial migration (``0001_initial_schema``) must have
-        # ``down_revision = None`` so that ``alembic downgrade base``
-        # walks all the way to an empty database in a single step.
-        # T8 added ``0002_annotations_and_comments`` on top of T7,
-        # so the *current head* is not the initial migration any
-        # more; we therefore look up ``0001_initial_schema``
-        # explicitly.
+        # ``down_revision = None`` so ``alembic downgrade base`` reaches
+        # an empty database cleanly. Look it up explicitly because newer
+        # revisions sit above it at head.
         cfg = _make_config()
         script = ScriptDirectory.from_config(cfg)
         initial = script.get_revision("0001_initial_schema")

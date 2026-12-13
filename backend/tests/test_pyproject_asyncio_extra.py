@@ -4,8 +4,7 @@ The Alembic online branch (``alembic upgrade head``) builds an async
 engine via ``sqlalchemy.ext.asyncio.async_engine_from_config``, which
 since SQLAlchemy 2.1 requires the ``greenlet`` library. Declaring
 ``sqlalchemy[asyncio]`` in ``pyproject.toml`` is what pulls ``greenlet``
-in. Without it, ``alembic upgrade head`` (and therefore the auto-
-migration executed by the backend entrypoint, RF-4) crashes with::
+in. Without it, ``alembic upgrade head`` crashes with::
 
     ImportError: The SQLAlchemy asyncio module requires that the
     Python 'greenlet' library is installed.
@@ -25,10 +24,8 @@ This module pins the contract at three levels:
    require ``greenlet`` to be installed in test environments that
    only exercise offline mode.
 
-The static checks on the manifest are sufficient for a test that
-runs without services (RNF-2): a real ``alembic upgrade head`` needs
-a live PostgreSQL, which is exercised in the runtime verification
-(checklist item in MEMORY.md), not in this test suite.
+The static manifest checks run offline without services; real online
+``alembic upgrade head`` execution is verified in the integration suite.
 
 Note: the test does NOT call ``import sqlalchemy.ext.asyncio`` directly.
 A stale installed copy of SQLAlchemy without ``greenlet`` available
@@ -62,10 +59,7 @@ def _read_pyproject() -> str:
     library.
     """
     if not PYPROJECT_TOML.exists():
-        raise AssertionError(
-            f"pyproject.toml is missing at {PYPROJECT_TOML}; "
-            "T2 must create it"
-        )
+        raise AssertionError(f"pyproject.toml is missing at {PYPROJECT_TOML}")
     return PYPROJECT_TOML.read_text(encoding="utf-8")
 
 
@@ -79,7 +73,7 @@ class TestPyprojectDeclaresSqlalchemyAsyncioExtra:
     ``greenlet`` at import time. A developer running ``pip install -e
     .[dev]`` from a clean checkout therefore needs either the
     ``sqlalchemy[asyncio]`` extra or an explicit ``greenlet`` pin to
-    make ``alembic upgrade head`` work (RF-4, plan §5.1).
+    make ``alembic upgrade head`` work.
     """
 
     def test_sqlalchemy_dependency_declares_asyncio_extra(self) -> None:
@@ -93,7 +87,7 @@ class TestPyprojectDeclaresSqlalchemyAsyncioExtra:
         assert re.search(pattern, manifest), (
             "backend/pyproject.toml must declare 'sqlalchemy[asyncio]' "
             "(or an explicit 'greenlet' dependency) so the Alembic "
-            "online branch (RF-4) can import sqlalchemy.ext.asyncio. "
+            "online branch can import sqlalchemy.ext.asyncio. "
             "The bare 'sqlalchemy>=2.0' pin no longer pulls in "
             "greenlet since SQLAlchemy 2.1."
         )
@@ -115,8 +109,8 @@ class TestPyprojectDeclaresSqlalchemyAsyncioExtra:
             f"backend/pyproject.toml still declares a bare SQLAlchemy "
             f"pin without the [asyncio] extra: {bare_matches}. The "
             f"bare pin dropped the 'greenlet' transitive dependency "
-            f"in SQLAlchemy 2.1 and breaks the Alembic online branch "
-            f"(RF-4). Use 'sqlalchemy[asyncio]>=2.0' instead."
+            f"in SQLAlchemy 2.1 and breaks the Alembic online branch. "
+            f"Use 'sqlalchemy[asyncio]>=2.0' instead."
         )
 
     def test_greenlet_or_asyncio_extra_guarded(self) -> None:
@@ -138,7 +132,7 @@ class TestPyprojectDeclaresSqlalchemyAsyncioExtra:
         assert has_asyncio_extra or has_greenlet, (
             "backend/pyproject.toml must declare either "
             "'sqlalchemy[asyncio]' or 'greenlet' so the Alembic "
-            "online branch (RF-4) can import sqlalchemy.ext.asyncio."
+            "online branch can import sqlalchemy.ext.asyncio."
         )
 
 
@@ -150,8 +144,7 @@ class TestAlembicEnvAsyncioImportIsLazy:
     ``asyncpg`` to be installed. Importing
     ``sqlalchemy.ext.asyncio`` at module top-level would force both
     on every environment that loads ``env.py`` — including the
-    ``alembic --sql`` flow that powers the static schema validation
-    in this phase (RNF-2, plan §6).
+    ``alembic --sql`` flow used by static schema validation.
     """
 
     def test_env_module_defers_async_import_inside_function(self) -> None:
@@ -159,9 +152,7 @@ class TestAlembicEnvAsyncioImportIsLazy:
         function body, not at module top level."""
         env_path = BACKEND_DIR / "alembic" / "env.py"
         if not env_path.exists():
-            raise AssertionError(
-                f"alembic/env.py is missing at {env_path}; T7 must create it"
-            )
+            raise AssertionError(f"alembic/env.py is missing at {env_path}")
         source = env_path.read_text(encoding="utf-8")
 
         # The contract is documented in the module docstring: the
@@ -173,7 +164,7 @@ class TestAlembicEnvAsyncioImportIsLazy:
         # ``run_migrations_online_async``.
         assert "sqlalchemy.ext.asyncio" in source, (
             "alembic/env.py must import sqlalchemy.ext.asyncio to "
-            "build the async engine for the online branch (RF-4)."
+            "build the async engine for the online branch."
         )
         # The pattern we forbid: a module-level (zero-indent) line
         # importing from sqlalchemy.ext.asyncio.
@@ -187,5 +178,5 @@ class TestAlembicEnvAsyncioImportIsLazy:
             "import ...' to inside the async online function. A "
             "module-level import forces 'greenlet' on every "
             "environment that loads env.py, breaking the offline "
-            "branch and the offline tests (RNF-2)."
+            "branch and the offline tests."
         )

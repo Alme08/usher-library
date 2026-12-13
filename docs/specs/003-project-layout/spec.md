@@ -1,5 +1,5 @@
 # Spec 003 — Layout del repositorio: `compose.yaml` en la raíz y limpieza de raíz
-Estado: aprobada
+Estado: implementada
 
 ## Contexto y objetivo
 Las specs 001 (foundation) y 002 (verificación automática y documentación) están cerradas con CI en verde. Además, la migración a Antigravity ya retiró los archivos heredados de OpenCode y dejó `.agents/` fuera del control de versiones (local en disco), manteniendo únicamente `AGENTS.md` versionado de la capa de agentes.
@@ -52,6 +52,6 @@ El objetivo es dejar el layout convencional y limpio con **cero cambios de compo
 - [x] **Ruta antigua a cero:** `git grep -nE 'infra/docker-compose' -- . ':(exclude)docs/specs/001-foundation/**' ':(exclude)docs/specs/002-foundation-ci/**' ':(exclude)docs/specs/003-project-layout/**' ':(exclude)docs/specs/004-hygiene/**' ':(exclude)docs/decisions/**'` devuelve 0 coincidencias (RF-2, RF-10).
 - [x] **Configuración idéntica:** diff vacío entre `config-before.txt` y `config-after.txt` con secretos redactados (RF-8, RNF-1).
 - [x] **Datos conservados:** el marcador en PostgreSQL sobrevive al primer `docker compose up -d --wait` en `usher_postgres_data` sin ejecutar `down -v` en dev (RF-9).
-- [ ] **Verificación y congelación:** `./scripts/verify.sh all` en verde (4/4 secciones) conservando `usher-library` / `usher_net` / `usher_*_data` intactos; pendiente confirmar los 4 trabajos de CI en verde tras publicar (RF-5, RF-11).
+- [x] **Verificación y congelación:** `./scripts/verify.sh all` en verde (4/4 secciones) conservando `usher-library` / `usher_net` / `usher_*_data` intactos, y los 4 trabajos de CI confirmados en verde tras publicar (RF-5, RF-11).
 - [x] **Documentación y ADR:** existe `docs/decisions/ADR-0009-layout-repositorio.md`, `infrastructure.md` §10 y §12 están actualizados, y `AGENTS.md` / `README.md` no usan `-f` ni rutas inexistentes (RF-7, RF-10).
 - [x] **Raíz limpia:** sin ruido de raíz y sin entradas inesperadas en `git status --porcelain` respecto a la línea base (RF-6, RNF-3).

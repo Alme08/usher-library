@@ -48,4 +48,4 @@ No se tocan: `backend/`, `frontend/`, `.github/`, `docs/product/`, `docs/learnin
 3. [x] **Adaptación de `scripts/verify.sh` (RF-5):** actualizar `COMPOSE_FILE` y reescritura de rutas absolutas; verificado dentro de `./scripts/verify.sh all`.
 4. [x] **Documentación y ADR-0009 (RF-2, RF-7, RF-10):** actualizar `AGENTS.md`, `README.md`, `docs/architecture/infrastructure.md` (§10 y §12), crear `ADR-0009-layout-repositorio.md` y comprobar `git grep` a 0.
 5. [x] **Limpieza de raíz y runtime completo (RF-6, RF-9, RF-11):** limpiar artefactos de raíz, levantar dev con `docker compose up -d --wait`, validar marcador en PostgreSQL y correr `./scripts/verify.sh all` (4/4 secciones en verde; incluyó ajuste autorizado `asyncio_default_fixture_loop_scope = "function"` en `backend/pyproject.toml`).
-6. [ ] **Cierre CI (RF-11):** tras commitear y publicar por el usuario, confirmar los 4 trabajos de CI en verde (y cerrar `Estado: implementada` en `spec.md`).
+6. [x] **Cierre CI (RF-11):** tras commitear y publicar por el usuario, confirmados los 4 trabajos de CI en verde y cerrada `Estado: implementada` en `spec.md`.

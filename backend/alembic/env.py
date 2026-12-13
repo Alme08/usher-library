@@ -1,40 +1,19 @@
-"""Alembic environment (T7, RF-13, RF-14, RF-17).
+"""Alembic environment wiring.
 
-This module is the single seam between Alembic and the application
-configuration. Two responsibilities:
+Two responsibilities:
 
 1. **Inject the database URL** from ``app.core.config.get_settings()``
-   into the Alembic config so the migrations target the same
-   database the FastAPI application talks to. The URL is read from
-   the ``DATABASE_URL`` environment variable (with the
-   ``postgresql+asyncpg://...`` default defined in ``app.core.config``),
-   which is the same source the rest of the application uses
-   (RF-17, plan §5.1).
+   into the Alembic config so migrations target the same ``DATABASE_URL``
+   used by FastAPI.
+2. **Support offline and online modes**:
+   - *Offline* (``alembic upgrade head --sql``) renders SQL to
+     ``config.output_buffer`` without opening a database connection.
+   - *Online* uses ``sqlalchemy.ext.asyncio.async_engine_from_config``
+     for ``postgresql+asyncpg`` URLs so migrations share the same asyncpg
+     driver as the API.
 
-2. **Support both online and offline modes**:
-
-   - *Offline mode* (``alembic upgrade head --sql``) emits the SQL
-     the migration would apply to ``config.output_buffer`` without
-     connecting to a database. This is what powers the static
-     validation of the schema in this phase (no PostgreSQL available
-     in the test environment, RNF-2) and the local ``alembic
-     upgrade head --sql`` / ``alembic downgrade base --sql`` cycle
-     documented in the plan (§4).
-
-   - *Online mode* connects to the configured database. The URL uses
-     the ``postgresql+asyncpg`` driver, so the online branch builds
-     an **async** engine with
-     ``sqlalchemy.ext.asyncio.async_engine_from_config`` and drives
-     the migrations through ``connection.run_sync(...)``. This keeps
-     the production stack uniform: a single asyncpg client is used
-     by both the FastAPI runtime (T2, T6) and the migration tool.
-
-The ``target_metadata`` is intentionally ``None``: the schema is
-defined directly in the migration scripts to keep them the single
-source of truth for the database layout (database.md §10, §26 — every
-schema change requires a migration). Introducing SQLAlchemy ORM
-metadata here would duplicate the schema definition and create the
-risk of a silent drift between the models and the database.
+``target_metadata`` is intentionally ``None``: the schema lives in the
+migration scripts themselves as the single source of truth.
 """
 
 from __future__ import annotations
@@ -72,7 +51,7 @@ if config.config_file_name is not None:
 # The application reads ``DATABASE_URL`` (with sensible defaults) from
 # the environment. Injecting the same value here means a developer
 # only needs to set the environment once for both the API and the
-# migration tool to talk to the same database (RF-17). The function
+# migration tool to talk to the same database. The function
 # is imported lazily so this module can be imported by tools (such as
 # the Alembic test harness) that may not have the full application
 # settings available.
@@ -122,15 +101,11 @@ def _configure_context_online(connection: Connection) -> None:
 
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode (RF-13, RNF-2).
+    """Run migrations in 'offline' mode.
 
-    Offline mode emits SQL to ``config.output_buffer`` (default
-    ``sys.stdout``) without opening a database connection. This is
-    the mode the development cycle relies on for static schema
-    inspection in environments without a running PostgreSQL (this
-    test environment, RNF-2) and the mode used by
-    ``alembic upgrade head --sql`` / ``alembic downgrade base
-    --sql`` in the developer workflow documented in the plan (§4).
+    Emits SQL to ``config.output_buffer`` (default ``sys.stdout``)
+    without opening a database connection, enabling static SQL
+    inspection and offline schema tests.
     """
     url = _resolve_database_url()
     # ``context.configure(url=...)`` uses the URL passed directly,
@@ -158,18 +133,10 @@ def do_run_migrations(connection: Connection) -> None:
 async def run_migrations_online_async() -> None:
     """Async variant of the online branch.
 
-    The application uses ``postgresql+asyncpg``; building an async
-    engine here keeps the migration tool on the same driver as the
-    API (no extra sync driver dependency, plan §5.1). The
-    ``NullPool`` is set explicitly because Alembic opens a single
-    connection per invocation: connection pooling would only add
-    overhead and an extra surface for hangs at process exit.
-
-    The async engine factory is imported lazily so importing this
-    module does not require the optional ``greenlet`` dependency
-    (``sqlalchemy[asyncio]``) when only the offline branch is
-    exercised — which is the case in the test environment (RNF-2)
-    and the static SQL inspection documented in the plan (§4).
+    Uses ``postgresql+asyncpg`` with ``NullPool`` so migrations share
+    the API driver without extra sync drivers or idle pool overhead.
+    The async engine factory is imported lazily so offline SQL
+    generation and unit tests do not require ``greenlet``.
     """
     # Local import keeps the async SQLAlchemy machinery out of the
     # import graph of the env module. Importing it eagerly would
@@ -191,7 +158,7 @@ async def run_migrations_online_async() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode (RF-13).
+    """Run migrations in 'online' mode.
 
     Dispatches to the async implementation when the configured URL
     points at an async driver (``postgresql+asyncpg`` in this

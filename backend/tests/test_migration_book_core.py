@@ -1,16 +1,9 @@
 """Tests for the initial book-core migration ``0001_initial_schema.py``.
 
-These tests verify that the migration is structurally correct and that
-the rendered offline SQL contains the tables, columns, constraints and
-indexes that ``docs/architecture/database.md`` (§6–§9) prescribes for
-the book hierarchy. They do not need a live database (RNF-2): the
-Alembic offline mode produces the SQL we assert against.
-
-T7 covers only the book core (books, book_versions, chapters,
-paragraphs). T8 and T9 will add the remaining tables (annotations,
-comments, users, reference styles, audit_events) in subsequent
-revisions. The tests below therefore restrict themselves to the four
-core tables and their invariants.
+Verifies offline via Alembic ``--sql`` output that the migration defines
+the four core book tables (``books``, ``book_versions``, ``chapters``,
+``paragraphs``) and their constraints/indexes from
+``docs/architecture/database.md`` (§6–§9).
 """
 
 from __future__ import annotations
@@ -38,10 +31,8 @@ _MIGRATION_SOURCE = (
 
 
 def _make_config() -> Config:
-    # Alembic writes the offline SQL to ``output_buffer``; defaulting
-    # it to an in-memory ``StringIO`` keeps the test runner silent and
-    # gives the helpers below a single place to read the SQL from
-    # (RNF-2).
+    # Alembic writes offline SQL to ``output_buffer``; an in-memory
+    # ``StringIO`` keeps the test runner silent.
     cfg = Config(str(ALEMBIC_INI), output_buffer=io.StringIO())
     return cfg
 
@@ -61,17 +52,10 @@ def _offline_sql(revision: str = "head", target: str = "upgrade") -> str:
     return cfg.output_buffer.getvalue()
 
 
-# Module-level SQL captures avoid class-scoped fixtures while still
-# caching the rendered SQL so the assertion classes are cheap to run.
-#
-# T8 introduced annotations and comments in a follow-up revision
-# (``0002_annotations_and_comments``). The book-core tests in this
-# module restrict themselves to what T7 contributes, so the captured
-# SQL must be the SQL of revision ``0001_initial_schema`` rather
-# than the current ``head``. Passing the bare revision id to
-# ``command.upgrade(..., sql=True)`` renders the SQL from the empty
-# database up to that revision; ``head:base`` would have rendered
-# the full history, including T8.
+# Module-level SQL captures cache offline SQL for revision 0001 only
+# (subsequent revisions add annotations, comments, users, styles, and
+# audit_events). Passing the bare revision id renders SQL from empty DB
+# up to 0001.
 _UPGRADE_SQL = _offline_sql("0001_initial_schema", "upgrade")
 _DOWNGRADE_SQL = _offline_sql("0001_initial_schema:base", "downgrade")
 
@@ -112,17 +96,14 @@ class TestMigrationFileShape:
         assert "op.create_table" in _MIGRATION_SOURCE
         assert "op.drop_table" in _MIGRATION_SOURCE
 
-    def test_migration_mentions_followup_tasks(self) -> None:
-        # The plan splits the schema across T7, T8 and T9. The
-        # initial migration should make the boundary explicit so a
-        # reader knows where the next migrations will plug in.
-        # We look for a comment that names T8 and T9 as the owners of
-        # the remaining tables.
-        assert "T8" in _MIGRATION_SOURCE, (
-            "the migration should document that T8 extends it with annotations/comments"
+    def test_migration_mentions_followup_revisions(self) -> None:
+        # The initial schema is split across three revisions; keep the
+        # boundary documented in the migration docstring.
+        assert "0002_annotations_and_comments" in _MIGRATION_SOURCE, (
+            "the migration should document follow-up revision 0002_annotations_and_comments"
         )
-        assert "T9" in _MIGRATION_SOURCE, (
-            "the migration should document that T9 extends it with users/styles/audit"
+        assert "0003_users_styles_audit" in _MIGRATION_SOURCE, (
+            "the migration should document follow-up revision 0003_users_styles_audit"
         )
 
 
@@ -247,19 +228,14 @@ class TestUpgradeSqlContainsBookCore:
         assert "TEXT" in block
 
     def test_no_annotations_or_comments_yet(self) -> None:
-        # T7 stops at the book core. T8 introduces annotations and
-        # comments in ``0002_annotations_and_comments``. The capture
-        # in this module is scoped to revision ``0001`` (see the
-        # module-level comment), so the absence of those tables is
-        # the right invariant here: T7 must not have sneaked them
-        # in.
+        # Revision 0001 covers only the book core; annotations and
+        # comments belong to 0002_annotations_and_comments.
         assert "CREATE TABLE annotations" not in _UPGRADE_SQL
         assert "CREATE TABLE comments" not in _UPGRADE_SQL
 
     def test_no_users_or_audit_yet(self) -> None:
-        # T7 stops at the book core. T9 introduces users, reference
-        # styles and audit_events. Same rationale as above; the
-        # capture is scoped to revision ``0001``.
+        # Revision 0001 covers only the book core; users, styles, and
+        # audit_events belong to 0003_users_styles_audit.
         assert "CREATE TABLE users" not in _UPGRADE_SQL
         assert "CREATE TABLE audit_events" not in _UPGRADE_SQL
 

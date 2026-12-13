@@ -1,11 +1,8 @@
 """Tests for the `GET /health` endpoint.
 
-The endpoint must report 200 when every dependency probe is OK and 503
-when at least one is down, including the failing probe name so the
-developer can identify it (RF-9, RF-7).
-
-These tests inject fake probes via FastAPI dependency overrides, so
-they run without PostgreSQL, Redis or Keycloak (RNF-2, RNF-5).
+Reports 200 when every dependency probe is OK and 503 when at least one
+is down, preserving failing probe names. Fake probes are injected via
+FastAPI dependency overrides so tests run offline.
 """
 
 from __future__ import annotations
@@ -84,8 +81,7 @@ def test_health_returns_503_when_a_probe_is_down(app) -> None:
     assert response.status_code == 503
     body = response.json()
     assert body["status"] == "degraded"
-    # The failing probe is preserved in the response so the developer
-    # can identify the broken dependency (RF-7, RF-9).
+    # The failing probe is preserved so callers can identify the broken dependency.
     by_name = {check["name"]: check for check in body["checks"]}
     assert by_name["postgres"]["ok"] is True
     assert by_name["redis"]["ok"] is False
@@ -111,10 +107,7 @@ def test_health_response_identifies_every_failing_probe(app) -> None:
 
 
 def test_health_endpoint_runs_without_services(app) -> None:
-    # Default behavior (no override) must still answer; the production
-    # wiring is exercised in T6. For T2 we only assert the endpoint is
-    # reachable, so we override with a no-op probe list to avoid any
-    # network call.
+    # Override with a no-op probe list so this unit test stays offline.
     app.dependency_overrides[health_module.get_probes] = _override_probes_with([])
 
     with TestClient(app) as client:

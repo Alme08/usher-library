@@ -1,13 +1,9 @@
 /**
  * Copy constants for the provisional page.
  *
- * The provisional page is what the user sees while the real product
- * surface (reading, annotations, comments) is not implemented yet.
- * Keeping the copy as exported constants lets us test it without a
- * DOM (RNF-2, RNF-5) and gives later specs a single place to change
- * it.
- *
- * All visible text must be in English (RNF-4, constitution P6).
+ * Keeping the copy as exported constants makes it testable with
+ * `node --test` without a DOM and gives a single place to update it.
+ * All visible UI text must be in English.
  */
 
 export const appInfo = {

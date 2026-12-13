@@ -1,4 +1,4 @@
-"""`GET /health` endpoint (RF-9).
+"""`GET /health` endpoint.
 
 The endpoint runs every registered probe in parallel, aggregates the
 results with the pure `aggregateReadiness` domain function, and
@@ -6,12 +6,11 @@ returns:
 
 - 200 with `{"status": "ok", "checks": [...]}` when every probe is OK.
 - 503 with `{"status": "degraded", "checks": [...]}` when at least
-  one probe is down. The failing probe is preserved in the response
-  so the developer can identify which dependency is unavailable
-  (RF-7, RF-9).
+  one probe is down, preserving the failing probe so the caller can
+  identify which dependency is unavailable.
 
 Probes are injected through a FastAPI dependency (`get_probes`) so
-tests can substitute fakes without touching the network (RNF-2).
+tests can substitute fakes without touching the network.
 """
 
 from __future__ import annotations

@@ -4,11 +4,9 @@ Revision ID: 0003_users_styles_audit
 Revises: 0002_annotations_and_comments
 Create Date: 2026-10-08 00:00:00.000000
 
-This is the **third** migration of the Foundation spec (T9, RF-14).
-It builds on the book core (T7, ``0001_initial_schema``) and the
-annotations / comments schema (T8, ``0002_annotations_and_comments``)
-and closes the "Initial Schema" of ``docs/architecture/database.md``
-§30 with the social / identity machinery:
+Builds on ``0001_initial_schema`` and ``0002_annotations_and_comments``
+to add identity, reference styles, and audit tables
+(``docs/architecture/database.md`` §30):
 
 * Three reference-style tables (§5): ``handwriting_fonts``,
   ``ink_styles`` and ``paper_textures``. Each row is one style
@@ -26,21 +24,13 @@ and closes the "Initial Schema" of ``docs/architecture/database.md``
   because audit rows are immutable once written; that is what
   "append-only" means in the schema.
 
-Deferred foreign keys from T8
------------------------------
+Deferred foreign keys
+---------------------
 
-T8 (``0002_annotations_and_comments``) created
-``annotations.user_id`` and ``comments.user_id`` **without** a
-``REFERENCES users(id)`` clause because the ``users`` table did
-not exist yet (PostgreSQL rejects a foreign key to a table that
-does not exist). T9 now exists, so this migration closes the
-deferred FKs with ``op.create_foreign_key(...)``. The columns,
-their ``NOT NULL`` and their indexes were introduced in T8; T9
-only declares the referential integrity check.
-
-The deferred FKs both use ``ON DELETE RESTRICT`` (§18) to match
-the rest of the schema and the "avoid destructive cascades"
-rule.
+``0002_annotations_and_comments`` created ``annotations.user_id`` and
+``comments.user_id`` without a ``REFERENCES users(id)`` clause because
+``users`` did not exist yet. This revision adds both FKs with
+``ON DELETE RESTRICT`` once ``users`` is created.
 
 Append-only audit events
 ------------------------
@@ -60,9 +50,8 @@ Append-only audit events
 Design notes
 ------------
 
-* **UUID primary keys** (§2.3 of database.md). The same convention
-  as T7 and T8: ``postgresql.UUID`` with
-  ``server_default=gen_random_uuid()``.
+* **UUID primary keys** (§2.3 of database.md): ``postgresql.UUID``
+  with ``server_default=gen_random_uuid()``.
 * **Timestamps** (§2.4 of database.md). ``users`` keeps both
   ``created_at`` and ``updated_at`` (an application user is an
   updatable record). ``audit_events`` keeps only ``created_at``
@@ -99,7 +88,7 @@ depends_on: str | None = None
 
 
 def upgrade() -> None:
-    """Create users, reference styles, audit_events and close T8 FKs (T9, RF-14)."""
+    """Create users, reference styles, audit_events, and deferred user FKs."""
     # ------------------------------------------------------------------
     # Reference style tables (§5)
     # ------------------------------------------------------------------
@@ -229,14 +218,13 @@ def upgrade() -> None:
     )
 
     # ------------------------------------------------------------------
-    # Deferred FKs from T8 (§10, §15 — annotations.user_id /
+    # Deferred user FKs (§10, §15 — annotations.user_id /
     # comments.user_id -> users.id)
     # ------------------------------------------------------------------
-    # T8 created ``annotations.user_id`` and ``comments.user_id``
-    # without a ``REFERENCES users(id)`` clause because the
-    # ``users`` table did not exist yet. Now that ``users``
-    # exists, we add the FKs with ``op.create_foreign_key``.
-    # Both use ``ON DELETE RESTRICT`` (§18).
+    # ``0002_annotations_and_comments`` created both ``user_id`` columns
+    # without a ``REFERENCES users(id)`` clause because ``users`` did
+    # not exist yet. Now that ``users`` exists, add both FKs with
+    # ``ON DELETE RESTRICT`` (§18).
     op.create_foreign_key(
         "fk_annotations_user_id",
         "annotations",
@@ -256,28 +244,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop the deferred FKs and the new tables (T9, RF-14).
+    """Drop the deferred FKs and the tables created by this revision.
 
-    The drops happen in the reverse order of the creates so foreign
-    key constraints are not violated:
-
-    * Drop the deferred FKs (the T8 columns) before T8's tables,
-      so T8's ``downgrade`` can proceed without an unresolved FK.
-    * Drop ``audit_events`` before ``users`` (audit_events
-      references users).
-    * Drop ``users`` before the three style tables (users
-      references them).
-    * Drop the style tables before T8's tables (T8's tables do
-      not depend on the style tables, but dropping the style
-      tables here keeps the same FK-safe order as the upgrade).
-
-    The exact order matches the assertions in
-    ``test_migration_users_styles_audit.py``.
+    Drops occur in reverse dependency order: deferred user FKs first,
+    then ``audit_events``, ``users``, and the three style tables.
     """
-    # ------------------------------------------------------------------
-    # Deferred FKs from T8 (drop them first so the T8 downgrade
-    # proceeds without an unresolved FK once T8 runs).
-    # ------------------------------------------------------------------
+    # Drop deferred FKs first so downgrading 0002 succeeds without dangling FKs.
     op.drop_constraint(
         "fk_comments_user_id", "comments", type_="foreignkey"
     )

@@ -1,31 +1,10 @@
-"""Tests for the users / reference styles / audit_events migration ``0003_*.py`` (T9).
+"""Tests for the users / reference styles / audit_events migration ``0003_*.py``.
 
-These tests verify that the third Foundation migration is structurally
-correct and that the rendered offline SQL contains the tables, columns,
-constraints and indexes that ``docs/architecture/database.md`` (§4, §5,
-§17) prescribes for the social / identity machinery of the application:
-
-* ``handwriting_fonts``, ``ink_styles``, ``paper_textures`` (§5) — the
-  three reference-style tables.
-* ``users`` (§4) — the application user, with FKs into the three style
-  tables and a unique ``keycloak_subject`` mapping the external identity
-  to the application row.
-* ``audit_events`` (§17) — the append-only ledger of administrative
-  actions.
-
-The migration also closes a debt left by T8
-(``0002_annotations_and_comments``): the ``user_id`` columns on
-``annotations`` and ``comments`` were created without an FK because
-``users`` did not exist yet. T9 adds the two FKs via
-``op.create_foreign_key`` so the database enforces referential integrity
-on the application user.
-
-The tests do not need a live database (RNF-2): Alembic's offline mode
-produces the SQL we assert against.
-
-T9 closes the "Initial Schema" of ``docs/architecture/database.md``
-§30: every table in that list is present in ``alembic upgrade head
---sql`` after T9.
+Verifies offline via Alembic ``--sql`` output that revision 0003 defines
+``handwriting_fonts``, ``ink_styles``, ``paper_textures``, ``users``,
+and ``audit_events`` (``docs/architecture/database.md`` §§4, 5, 17, 30)
+and adds the deferred ``users.id`` foreign keys for ``annotations`` and
+``comments`` created in ``0002_annotations_and_comments``.
 """
 
 from __future__ import annotations
@@ -59,7 +38,7 @@ def _make_config() -> Config:
     The ``output_buffer`` parameter is the buffer Alembic writes the
     offline SQL to (``--sql`` mode). Defaulting it to an in-memory
     ``StringIO`` keeps the test output silent and makes the captured
-    SQL available via ``cfg.output_buffer.getvalue()`` (RNF-2).
+    SQL available via ``cfg.output_buffer.getvalue()``.
     """
     cfg = Config(str(ALEMBIC_INI), output_buffer=io.StringIO())
     return cfg
@@ -143,14 +122,13 @@ class TestMigrationFileShape:
             "in the migration"
         )
 
-    def test_migration_down_revision_is_t8(self) -> None:
-        # T9 chains on T8 (``0002_annotations_and_comments``).
+    def test_migration_down_revision_is_annotations_and_comments(self) -> None:
+        # Revision 0003 chains on 0002_annotations_and_comments.
         assert (
             'down_revision: str | None = "0002_annotations_and_comments"'
             in _MIGRATION_SOURCE
         ), (
-            "T9 must declare down_revision = \"0002_annotations_and_comments\" "
-            "so it chains on T8"
+            '0003_users_styles_audit must declare down_revision = "0002_annotations_and_comments"'
         )
 
     def test_migration_has_upgrade_and_downgrade(self) -> None:
@@ -165,24 +143,17 @@ class TestMigrationFileShape:
         assert "op.drop_table" in _MIGRATION_SOURCE
 
     def test_migration_uses_op_create_foreign_key(self) -> None:
-        # The deferred FKs from T8 (``annotations.user_id`` and
-        # ``comments.user_id``) are added here with
-        # ``op.create_foreign_key`` because the column already exists
-        # (T8 created it) and the ``users`` table is now available.
+        # Deferred user FKs for annotations and comments are added here
+        # via ``op.create_foreign_key`` once ``users`` exists.
         assert "op.create_foreign_key" in _MIGRATION_SOURCE, (
-            "T9 must add the FKs deferred from T8 via op.create_foreign_key"
+            "0003_users_styles_audit must add the deferred user FKs via op.create_foreign_key"
         )
 
-    def test_migration_documents_t8_fk_debt(self) -> None:
-        # The migration should make the T8 FK debt explicit so a
-        # reviewer knows the ALTER TABLE statements are closing a
-        # previously documented decision (the docstring of T8 says so).
-        # We accept the rationale being in either the docstring or
-        # the upgrade body, but at minimum the words must appear.
+    def test_migration_documents_deferred_user_fks(self) -> None:
+        # Keep the deferred-FK link to 0002_annotations_and_comments explicit.
         text = _MIGRATION_SOURCE
-        assert "T8" in text, (
-            "the migration should reference T8 because it closes the FK debt "
-            "from 0002_annotations_and_comments"
+        assert "0002_annotations_and_comments" in text, (
+            "the migration should reference 0002_annotations_and_comments for the deferred FKs"
         )
         assert (
             "annotations.user_id" in text or "annotations\\.user_id" in text
@@ -400,12 +371,12 @@ class TestUpgradeSqlContainsAuditEvents:
 
 
 # ---------------------------------------------------------------------------
-# Deferred FKs from T8 (annotations.user_id, comments.user_id -> users.id)
+# Deferred user FKs (annotations.user_id, comments.user_id -> users.id)
 # ---------------------------------------------------------------------------
 
 
 class TestUpgradeSqlAddsDeferredForeignKeys:
-    """T9 closes the FK debt T8 left behind because ``users`` did not exist."""
+    """Revision 0003 adds the user_id FKs deferred from revision 0002."""
 
     def test_annotations_user_id_foreign_key_added(self) -> None:
         # The FK is added with ``op.create_foreign_key`` so the SQL
@@ -416,7 +387,7 @@ class TestUpgradeSqlAddsDeferredForeignKeys:
             r"FOREIGN KEY\(user_id\)\s+REFERENCES users",
             _UPGRADE_SQL,
         ) is not None, (
-            "T9 must add the FK from annotations.user_id to users.id"
+            "0003_users_styles_audit must add the FK from annotations.user_id to users.id"
         )
 
     def test_comments_user_id_foreign_key_added(self) -> None:
@@ -425,7 +396,7 @@ class TestUpgradeSqlAddsDeferredForeignKeys:
             r"FOREIGN KEY\(user_id\)\s+REFERENCES users",
             _UPGRADE_SQL,
         ) is not None, (
-            "T9 must add the FK from comments.user_id to users.id"
+            "0003_users_styles_audit must add the FK from comments.user_id to users.id"
         )
 
     def test_annotations_user_id_foreign_key_uses_restrict(self) -> None:
@@ -457,7 +428,7 @@ class TestUpgradeSqlAddsDeferredForeignKeys:
 
 
 class TestUpgradeSqlCompletesInitialSchema:
-    """After T9, every table in §30 of ``database.md`` must exist."""
+    """At revision 0003, every table in §30 of ``database.md`` must exist."""
 
     @pytest.mark.parametrize(
         "table",
@@ -477,7 +448,7 @@ class TestUpgradeSqlCompletesInitialSchema:
     )
     def test_initial_schema_table_present(self, table: str) -> None:
         assert f"CREATE TABLE {table}" in _UPGRADE_SQL, (
-            f"database.md §30 requires CREATE TABLE {table} after T9"
+            f"database.md §30 requires CREATE TABLE {table} at head"
         )
 
     def test_create_order_respects_fk_dependencies(self) -> None:
@@ -506,7 +477,7 @@ class TestUpgradeSqlCompletesInitialSchema:
 # ---------------------------------------------------------------------------
 
 
-class TestDowngradeSqlRevertsT9:
+class TestDowngradeSqlRevertsUsersStylesAudit:
     """``alembic downgrade head:base --sql`` must drop the new tables and FKs."""
 
     def test_drops_audit_events(self) -> None:
@@ -547,8 +518,7 @@ class TestDowngradeSqlRevertsT9:
             )
 
     def test_drops_annotations_user_id_fk(self) -> None:
-        # The deferred FK from T8 must be dropped in the T9 downgrade
-        # so T8's downgrade can proceed without an unresolved FK.
+        # Deferred user FKs must be dropped before downgrading 0002.
         assert re.search(
             r"ALTER TABLE annotations\s+DROP CONSTRAINT \S+",
             _DOWNGRADE_SQL,
@@ -565,8 +535,7 @@ class TestDowngradeSqlRevertsT9:
         )
 
     def test_full_drop_order_top_to_bottom(self) -> None:
-        # The new tables are dropped before the T8 tables, in FK-
-        # safe order:
+        # Tables are dropped in FK-safe reverse order:
         # audit_events -> users -> {styles} -> comments ->
         # annotations -> paragraphs -> chapters -> book_versions ->
         # books.

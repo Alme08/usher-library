@@ -1,9 +1,4 @@
-/* Minimal global styles for the provisional page.
- *
- * Keep it tiny on purpose: this page is only here to confirm the
- * environment is up (RF-10). Real product styling lands in a later
- * spec and will live alongside the design system.
- */
+/* Minimal global styles for the provisional page until the design system lands. */
 
 :root {
   font-family:

@@ -4,8 +4,7 @@ Revision ID: 0001_initial_schema
 Revises:
 Create Date: 2026-10-08 00:00:00.000000
 
-This is the **first** migration of the Foundation spec (T7). It
-creates the four core tables of the book hierarchy
+Creates the four core tables of the book hierarchy
 (``docs/architecture/database.md`` §6–§9):
 
 * ``books``
@@ -13,34 +12,11 @@ creates the four core tables of the book hierarchy
 * ``chapters``
 * ``paragraphs``
 
-with their constraints (UNIQUE on the natural keys, CHECK on the
-``book_versions.status`` enum) and the foreign keys that link them.
-The schema is rendered in dependency order: parent tables come
-first so child tables can reference them.
-
-Following the spec, this is the **base** of the initial schema:
-
-* T8 (RF-14) will introduce ``annotations`` and ``comments`` in a
-  follow-up revision that ``down_revision``s this one. They depend
-  on the book core being in place.
-* T9 (RF-14) will introduce ``users``, the three reference-style
-  tables (``handwriting_fonts``, ``ink_styles``, ``paper_textures``)
-  and ``audit_events`` in another follow-up revision. ``users`` has
-  foreign keys into the style tables, which is why the style tables
-  are part of T9 and not of T7.
-
-The split follows the plan for the Foundation spec: the spec's
-"Initial Schema" (§30 of database.md) is implemented across three
-migrations so each task remains small and reviewable, and so
-``alembic downgrade -1`` after T8 / T9 leaves a coherent state
-(the book core, without the social machinery).
-
-Why we do not use ``op.create_table(..., *[Column(...)])`` with a
-``sa.ForeignKey('other.id')`` and rely on Alembic's order inference:
-Alembic emits ``CREATE TABLE`` statements in the order they appear
-in the migration body, which is what we want (parents before
-children). The ``downgrade`` drops them in the reverse order, which
-is what PostgreSQL needs because of the foreign keys.
+Tables are created in parent-before-child order so foreign keys resolve
+cleanly and ``downgrade`` drops them in reverse order. Annotations,
+comments, users, style tables, and audit events live in revisions
+``0002_annotations_and_comments`` and ``0003_users_styles_audit`` so
+downgrading to this revision leaves a coherent book-core schema.
 
 Design notes
 ------------
@@ -89,7 +65,7 @@ depends_on: str | None = None
 
 
 def upgrade() -> None:
-    """Create the book-core schema (RF-14, database.md §6–§9)."""
+    """Create the book-core schema (database.md §6–§9)."""
     # ------------------------------------------------------------------
     # books (§6)
     # ------------------------------------------------------------------
@@ -250,19 +226,6 @@ def upgrade() -> None:
     )
     # Access pattern "list paragraphs of a chapter" (§21).
     op.create_index("ix_paragraphs_chapter_id", "paragraphs", ["chapter_id"])
-
-    # ------------------------------------------------------------------
-    # T8 and T9 will introduce, in subsequent migrations, the rest of
-    # the "Initial Schema" of database.md §30:
-    #
-    # * T8 — annotations and comments (children of paragraphs).
-    # * T9 — users, the three reference-style tables
-    #   (handwriting_fonts, ink_styles, paper_textures) and
-    #   audit_events.
-    #
-    # The split keeps each task small and reviewable; the book core
-    # is intentionally left free of those concerns here.
-    # ------------------------------------------------------------------
 
 
 def downgrade() -> None:

@@ -1,18 +1,10 @@
-"""Tests for the annotations and comments migration ``0002_*.py`` (T8).
+"""Tests for the annotations and comments migration ``0002_*.py``.
 
-These tests verify that the migration is structurally correct and
-that the rendered offline SQL contains the tables, columns,
-constraints and indexes that ``docs/architecture/database.md``
-(§10–§16) prescribes for ``annotations`` and ``comments``. They do
-not need a live database (RNF-2): the Alembic offline mode
-produces the SQL we assert against.
-
-T8 covers the second slice of the "Initial Schema" (database.md
-§30) and depends on the book core created in T7. T9 will add the
-remaining tables (``users``, reference styles, ``audit_events``)
-and the foreign keys from ``annotations.user_id`` and
-``comments.user_id`` to ``users.id``; see the module docstring of
-``0002_annotations_and_comments.py`` for the rationale.
+Verifies offline via Alembic ``--sql`` output that the migration defines
+``annotations`` and ``comments`` and their constraints/indexes from
+``docs/architecture/database.md`` (§10–§16), chaining on
+``0001_initial_schema`` while deferring ``users.id`` foreign keys to
+``0003_users_styles_audit``.
 """
 
 from __future__ import annotations
@@ -46,7 +38,7 @@ def _make_config() -> Config:
     The ``output_buffer`` parameter is the buffer Alembic writes the
     offline SQL to (``--sql`` mode). Defaulting it to an in-memory
     ``StringIO`` keeps the test output silent and makes the captured
-    SQL available via ``cfg.output_buffer.getvalue()`` (RNF-2).
+    SQL available via ``cfg.output_buffer.getvalue()``.
     """
     cfg = Config(str(ALEMBIC_INI), output_buffer=io.StringIO())
     return cfg
@@ -132,14 +124,12 @@ class TestMigrationFileShape:
         )
 
     def test_migration_down_revision_is_initial_schema(self) -> None:
-        # T8 must chain on T7. ``down_revision`` is a string here
-        # because the migration has a parent.
+        # Revision 0002 chains directly on 0001_initial_schema.
         assert (
             'down_revision: str | None = "0001_initial_schema"'
             in _MIGRATION_SOURCE
         ), (
-            "T8 must declare down_revision = \"0001_initial_schema\" "
-            "so it chains on T7 (0001_initial_schema.py)"
+            '0002_annotations_and_comments must declare down_revision = "0001_initial_schema"'
         )
 
     def test_migration_has_upgrade_and_downgrade(self) -> None:
@@ -154,36 +144,25 @@ class TestMigrationFileShape:
         assert "op.drop_table" in _MIGRATION_SOURCE
 
     def test_migration_documents_users_deferral(self) -> None:
-        # T8 leaves ``annotations.user_id`` and ``comments.user_id``
-        # without a foreign key because ``users`` is created in T9.
-        # The migration must make this explicit so a reviewer knows
-        # the FKs are coming in a follow-up revision and not missing
-        # by accident.
-        assert "T9" in _MIGRATION_SOURCE, (
-            "the migration should document that T9 introduces users and "
-            "adds the FKs from annotations.user_id / comments.user_id"
+        # Revision 0002 leaves ``user_id`` without an FK because ``users``
+        # is created in 0003_users_styles_audit; document this explicitly.
+        assert "0003_users_styles_audit" in _MIGRATION_SOURCE, (
+            "the migration should document that 0003_users_styles_audit "
+            "adds the FKs from annotations.user_id / comments.user_id to users.id"
         )
 
     def test_migration_no_user_id_foreign_key(self) -> None:
-        # Defensive assertion: T8 must not introduce a ``REFERENCES users``
-        # FK because the ``users`` table does not exist yet. The
-        # column itself is created; the FK is added in T9.
-        # The docstring and inline comments legitimately reference
-        # ``users`` (they document the deferral); we therefore
-        # assert on the SQL Alembic would actually emit (the
-        # offline mode output) rather than on the Python source.
-        # The offline SQL is the contract: a reviewer can be sure
-        # that the FK is not being declared by reading the
-        # generated ``CREATE TABLE`` statement.
+        # Revision 0002 must not declare ``REFERENCES users`` inside
+        # CREATE TABLE because ``users`` is added in 0003_users_styles_audit.
         annotations_block = _extract_create_table(_UPGRADE_SQL, "annotations")
         assert "REFERENCES users" not in annotations_block, (
-            "annotations.user_id must not declare REFERENCES users in T8; "
-            "the FK is added in T9 once the users table exists"
+            "annotations.user_id must not declare REFERENCES users in 0002; "
+            "the FK is added in 0003_users_styles_audit once users exists"
         )
         comments_block = _extract_create_table(_UPGRADE_SQL, "comments")
         assert "REFERENCES users" not in comments_block, (
-            "comments.user_id must not declare REFERENCES users in T8; "
-            "the FK is added in T9 once the users table exists"
+            "comments.user_id must not declare REFERENCES users in 0002; "
+            "the FK is added in 0003_users_styles_audit once users exists"
         )
 
     def test_migration_mentions_highlight_note_invariant(self) -> None:
@@ -193,10 +172,8 @@ class TestMigrationFileShape:
         assert "note" in _MIGRATION_SOURCE
 
     def test_migration_does_not_create_users_or_audit(self) -> None:
-        # T8 stops at annotations and comments. T9 introduces
-        # ``users`` and ``audit_events``. Asserting their absence
-        # prevents an over-eager migration from collapsing T8 and T9
-        # into one.
+        # Revision 0002 covers only annotations and comments; users and
+        # audit_events live in 0003_users_styles_audit.
         assert "CREATE TABLE users" not in _MIGRATION_SOURCE
         assert "CREATE TABLE audit_events" not in _MIGRATION_SOURCE
 
@@ -225,16 +202,14 @@ class TestUpgradeSqlContainsAnnotations:
         assert "REFERENCES paragraphs" in block
 
     def test_annotations_user_id_is_uuid_not_null_no_fk(self) -> None:
-        # T8 keeps ``user_id`` without a FK (users arrives in T9).
-        # The column must exist, be NOT NULL, and have a UUID type.
+        # ``user_id`` is UUID NOT NULL; its FK to ``users`` is added in 0003.
         block = _extract_create_table(_UPGRADE_SQL, "annotations")
         assert "user_id" in block
         assert "UUID" in block
         assert "NOT NULL" in block
-        # The FK is added in T9, not in T8.
         assert "REFERENCES users" not in block, (
-            "annotations.user_id must not declare REFERENCES users in T8; "
-            "the FK is added in T9 once the users table exists"
+            "annotations.user_id must not declare REFERENCES users in 0002; "
+            "the FK is added in 0003_users_styles_audit once users exists"
         )
 
     def test_annotations_has_offsets_and_selected_text(self) -> None:
@@ -343,15 +318,14 @@ class TestUpgradeSqlContainsComments:
         assert "REFERENCES annotations" in block
 
     def test_comments_user_id_is_uuid_not_null_no_fk(self) -> None:
-        # Same rationale as annotations.user_id: the FK is added in
-        # T9, not in T8.
+        # Same rationale as annotations.user_id: FK is added in 0003.
         block = _extract_create_table(_UPGRADE_SQL, "comments")
         assert "user_id" in block
         assert "UUID" in block
         assert "NOT NULL" in block
         assert "REFERENCES users" not in block, (
-            "comments.user_id must not declare REFERENCES users in T8; "
-            "the FK is added in T9 once the users table exists"
+            "comments.user_id must not declare REFERENCES users in 0002; "
+            "the FK is added in 0003_users_styles_audit once users exists"
         )
 
     def test_comments_parent_comment_id_self_reference(self) -> None:
@@ -419,20 +393,17 @@ class TestUpgradeSqlContainsComments:
 
 
 class TestUpgradeSqlPreservesBookCore:
-    """T8 must not regress T7's book core."""
+    """Revision 0002 must preserve the book-core tables from 0001."""
 
     def test_book_core_still_present(self) -> None:
-        # The book core must still be in the SQL after T8 runs.
         for table in ("books", "book_versions", "chapters", "paragraphs"):
             assert f"CREATE TABLE {table}" in _UPGRADE_SQL, (
-                f"T8 must not regress T7: {table!r} is missing from the SQL"
+                f"book-core table {table!r} is missing from upgrade SQL"
             )
 
     def test_create_order_is_book_core_then_social(self) -> None:
-        # T8 must create the book core (T7) before the social
-        # tables, because ``annotations.paragraph_id`` references
-        # ``paragraphs``. We check the relative position of the
-        # paragraphs and annotations CREATE statements.
+        # Book-core tables must be created before annotations/comments
+        # because ``annotations.paragraph_id`` references ``paragraphs``.
         idx_paragraphs = _UPGRADE_SQL.find("CREATE TABLE paragraphs")
         idx_annotations = _UPGRADE_SQL.find("CREATE TABLE annotations")
         assert -1 not in (idx_paragraphs, idx_annotations)

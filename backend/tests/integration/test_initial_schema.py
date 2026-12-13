@@ -1,28 +1,11 @@
-"""Integration tests for the full initial schema (spec 002 / T1, RF-3(a), RF-5).
+"""Integration tests for the full initial schema.
 
-These tests run against a real, throwaway PostgreSQL 16 instance
-(the ``disposable stack`` from spec 002 / plan §5). They verify that
-the migration cycle ``upgrade head`` (run by ``scripts/verify.sh
-database`` before pytest is invoked) leaves the database in the shape
-documented by ``docs/architecture/database.md`` §30 plus the
-section-by-section constraints and indexes listed in §§4-22.
-
-They are intentionally NOT live-database-free: the offline SQL tests
-in ``tests/test_migration_*.py`` already cover the structural
-correctness of the alembic revisions without a server, and this suite
-covers the gap the offline suite cannot: that the SQL produced by the
-real, online ``alembic upgrade head`` against a real PostgreSQL
-matches the documented model end-to-end and rounds-trips through
-``alembic downgrade base`` without losing any element. That is also
-what RF-5 ("schema final coincide con el esquema inicial
-documentado") and the spec's "provocado en rojo una vez borrando un
-índice" verify criterion require.
-
-The disposable stack recipe (``usher_verify_net``,
-``usher-verify-db``, ``usher-verify-redis``) lives in ``plan.md`` §5
-and is driven by ``scripts/verify.sh database``. Activating this
-suite requires ``USHER_RUN_INTEGRATION=1``; otherwise the
-integration tests are skipped (see ``conftest.py``).
+These tests run against a throwaway PostgreSQL 16 instance driven by
+``scripts/verify.sh database`` (opt-in via ``USHER_RUN_INTEGRATION=1``).
+They verify that ``alembic upgrade head`` produces the schema documented
+in ``docs/architecture/database.md`` (§30 and §§4–22) and round-trips
+through ``alembic downgrade base`` without losing tables, constraints,
+or indexes.
 """
 
 from __future__ import annotations
@@ -58,8 +41,8 @@ def _pg_dsn() -> dict[str, Any]:
 
     The integration suite runs inside the ``usher_library_backend``
     image against a throwaway container (``usher-verify-db``) on the
-    ``usher_verify_net`` network. ``scripts/verify.sh database``
-    (plan §5) conveys the address exclusively through the
+    ``usher_verify_net`` network. ``scripts/verify.sh database`` conveys
+    the address exclusively through the
     ``DATABASE_URL`` environment variable in the form
     ``postgresql+asyncpg://user:password@host:port/db`` — the
     application settings are not always amended with the matching
@@ -174,9 +157,7 @@ class TestTablePresence:
                 """
             )
         names = {r["table_name"] for r in rows}
-        # alembic_version is created by Alembic itself; required by RF-4
-        # because the guard reads it. Without it the migration system is
-        # broken even if the domain tables happen to exist.
+        # alembic_version is created by Alembic itself and read by the migration guard.
         assert "alembic_version" in names, "alembic_version is missing"
         missing = [t for t in DOMAIN_TABLES if t not in names]
         assert not missing, f"missing domain tables from Initial Schema: {missing}"
@@ -339,7 +320,7 @@ class TestTablePresence:
 
 
 class TestForeignKeys:
-    """Every documented foreign key is present (including T8 deferrals)."""
+    """Every documented foreign key is present (including deferred user FKs)."""
 
     # (child_table, constraint_name) tuples the model guarantees.
     EXPECTED_FKS: tuple[tuple[str, str], ...] = (
@@ -347,7 +328,7 @@ class TestForeignKeys:
         ("chapters", "chapters_book_version_id_fkey"),
         ("paragraphs", "paragraphs_chapter_id_fkey"),
         ("annotations", "annotations_paragraph_id_fkey"),
-        # Deferred FKs added by T9 (§30 close-out):
+        # Deferred user FKs added in 0003_users_styles_audit:
         ("annotations", "fk_annotations_user_id"),
         ("comments", "fk_comments_user_id"),
         ("comments", "comments_annotation_id_fkey"),
@@ -372,7 +353,7 @@ class TestForeignKeys:
             and bytes(r["kind"]) == b"f"
         ]
         assert match, (
-            f"missing foreign key {name!r} on {table!r} (RF-3(a) deferred-FK closure)"
+            f"missing foreign key {name!r} on {table!r}"
         )
 
     @pytest.mark.asyncio
@@ -524,12 +505,11 @@ class TestIndexes:
 
 
 class TestRoundTrip:
-    """RF-5: cycle the migrations and re-verify the same 11 tables."""
+    """Cycle migrations downgrade base -> upgrade head and verify schema integrity."""
 
     @pytest.mark.asyncio
     async def test_downgrade_then_upgrade_round_trips_constraints(self) -> None:
-        # Drive the downgrade / upgrade cycle through the same
-        # subprocess invocation ``scripts/verify.sh`` uses (RF-4/5).
+        # Drive the downgrade / upgrade cycle via the same subprocess invocation as verify.sh.
         import asyncio
         import pathlib
 
@@ -580,7 +560,7 @@ class TestRoundTrip:
                 if fk not in present_fks
             ]
             assert not missing_fks, (
-                f"round-trip lost FKs: {missing_fks} (RF-5)"
+                f"round-trip lost FKs: {missing_fks}"
             )
 
             present_checks = {
@@ -593,7 +573,7 @@ class TestRoundTrip:
                 if ck not in present_checks
             ]
             assert not missing_checks, (
-                f"round-trip lost CHECK constraints: {missing_checks} (RF-5)"
+                f"round-trip lost CHECK constraints: {missing_checks}"
             )
 
             indexes = await conn.fetch(
@@ -610,5 +590,5 @@ class TestRoundTrip:
                 if ix not in present_indexes
             ]
             assert not missing_idx, (
-                f"round-trip lost indexes: {missing_idx} (RF-5)"
+                f"round-trip lost indexes: {missing_idx}"
             )

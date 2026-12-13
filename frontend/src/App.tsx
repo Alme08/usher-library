@@ -3,13 +3,10 @@ import type { JSX } from "react";
 import { appInfo } from "./appInfo.ts";
 
 /**
- * Provisional page.
+ * Provisional page shown while the reading surface is built.
  *
- * The whole point of this component is to prove that the frontend
- * serves something visible in the browser while the real product
- * surface is being built (RF-10). All copy comes from `appInfo` so it
- * stays testable without a DOM (RNF-2, RNF-5) and so the visible text
- * has a single source of truth.
+ * All copy comes from `appInfo` so it stays testable without a DOM
+ * and keeps visible text in a single source of truth.
  */
 export default function App(): JSX.Element {
   return (

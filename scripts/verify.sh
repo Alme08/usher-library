@@ -1,53 +1,12 @@
 #!/usr/bin/env bash
-# scripts/verify.sh — single-command local verification (spec 002 / RF-9).
+# scripts/verify.sh — single-command verification mirroring CI.
 #
-# Sections:
-#   backend   build the backend image and run ``ruff check . && pytest -q``
-#             inside it. The container carries the dev extras (pytest,
-#             ruff) so the same command runs locally and in CI (RNF-2).
-#             Covers RF-2 backend half + RNF-2.
-#   frontend  build the frontend image and run
-#             ``npm run lint && npm run typecheck && node --test && npm run build``
-#             inside it. ``npm run build`` is part of the suite so the
-#             frontend compilation is checked on every run (RF-2 frontend
-#             half, RF-10). The container carries the devDependencies so
-#             no setup-node is needed in CI (RNF-2).
-#             Covers RF-2 frontend half + RNF-2 + RF-10.
-#   database  spin up the disposable PostgreSQL + Redis pair on the
-#             ``usher_verify_net`` network (plan §5), drive the
-#             ``alembic upgrade head`` then ``alembic downgrade base``
-#             then ``alembic upgrade head`` cycle on a fresh database
-#             and run ``pytest -m integration`` after the first and
-#             the last ``upgrade``. The integration battery is the
-#             same one T1 introduced; running it after the cycle is
-#             what proves that the schema after the round trip still
-#             matches the documented model (RF-4, RF-5).
-#   stack     recorrido de arranque completo (RF-6, RF-7). Runs the
-#             compose project under its own isolated namespace
-#             (``-p usher-verify``) on ports distinct from the
-#             development stack (``BACKEND_PORT=18000``,
-#             ``FRONTEND_PORT=15173``) so a developer with the dev
-#             stack running in parallel is not disturbed. A temporary
-#             compose file (``${REPO_ROOT}/.verify-stack/docker-compose.yml``)
-#             strips the fixed ``name:`` declarations from
-#             ``compose.yaml`` so the network and the
-#             volumes are prefixed with the project (``usher-verify_*``)
-#             instead of the global ``usher_net``/``usher_postgres_data``
-#             names that the development compose pins. The teardown
-#             only touches resources of the verification project.
-#   all       run ``backend`` then ``frontend`` then ``database`` then
-#             ``stack``. The default section. This is the complete
-#             verification of the project (RF-9): ``all`` no longer
-#             skips the recorrido de arranque.
+# Usage: ./scripts/verify.sh [backend|frontend|database|stack|all]
 #
-# Exit codes:
-#   0  every section passed
-#   !=0  at least one section failed
-#
-# RNF-2: no extra tooling beyond the container runtime and a shell.
-# RNF-4: no secrets baked in — the disposable database credentials
-#        (``usher`` / ``verify``) live only inside the disposable
-#        containers and are destroyed at teardown.
+# Sections run inside the repository's own containers using only Docker
+# and shell tools. The `database` and `stack` sections use isolated
+# disposable resources (`usher_verify_net`, `-p usher-verify`, ports
+# 18000/15173) and never modify the development stack or its volumes.
 
 set -u
 
@@ -129,25 +88,11 @@ teardown_disposable() {
     docker volume rm "${STACK_PROJECT}_postgres_data" \
         "${STACK_PROJECT}_redis_data" "${STACK_PROJECT}_keycloak_data" \
         >/dev/null 2>&1 || true
-    # Remove the temporary compose directory. Keycloak's
-    # entrypoint writes the realm bind-mount file as ``root`` so a
-    # plain ``rm -rf`` from the developer account fails (no
-    # privilege on the file). Spawning a one-shot root container
-    # bound-mounting the directory is the cheapest way to clear
-    # the root-owned bind-mount copy without requiring ``sudo``
-    # on the host. We use the **verification project's own
-    # backend image** (``usher-verify-backend``) as the one-shot
-    # root container: it is guaranteed to be present (the
-    # ``stack`` section just ran ``docker compose build
-    # backend``), it carries GNU coreutils (``/usr/bin/rm`` in
-    # the ``python:3.12-slim`` base) and no foreign image has
-    # to be pulled. Plan §2.9 asks for "no foreign image
-    # download"; reusing the verification image satisfies that
-    # without depending on a base image from elsewhere. The
-    # ``|| true`` keeps the teardown idempotent if the container
-    # fails to start (we would simply leave a root-owned file
-    # behind, which is no worse than the previous behaviour
-    # and never blocks CI).
+    # Remove the temporary compose directory. Keycloak's entrypoint writes
+    # the realm bind-mount file as `root`, so we reuse the verification
+    # project's own backend image (`usher-verify-backend`) as a one-shot
+    # root container to clean it without pulling a foreign image or needing
+    # host `sudo`.
     if [ -d "${VERIFY_TMP_DIR}" ]; then
         docker run --rm \
             -v "${VERIFY_TMP_DIR}:/v" \
@@ -182,9 +127,8 @@ start_disposable() {
         --network "${DOCKER_NETWORK}" \
         redis:7-alpine >/dev/null
 
-    # Wait for PostgreSQL: pg_isready exits 0 only when the server is
-    # accepting authenticated connections. 60 s ceiling matches the
-    # per-dependency budget in plan §3.
+    # Wait for PostgreSQL: pg_isready exits 0 only when the server accepts
+    # authenticated connections (60 s ceiling).
     local waited=0
     while ! docker exec "${VERIFY_DB}" \
             pg_isready -U usher -d usher_verify >/dev/null 2>&1; do
@@ -208,10 +152,8 @@ section() {
 }
 
 run_section_backend() {
-    section "backend: build image and run lint+tests (RF-2 backend, RNF-2)"
-    # Propagate build failures: a cached image can mask a broken
-    # ``backend/Dockerfile`` (plan §2.3 "the image cache can be
-    # stale") and T3 requires "exit ≠ 0 if any section fails".
+    section "backend: build image and run lint+tests"
+    # Rebuild so a stale image cache cannot mask Dockerfile or code issues.
     docker compose -f "${COMPOSE_FILE}" build backend || return 1
     # ``docker compose run --rm --no-deps`` is the canonical way to
     # launch the image without its dependency services (postgres,
@@ -221,22 +163,20 @@ run_section_backend() {
 }
 
 run_section_frontend() {
-    section "frontend: build image and run lint+typecheck+tests+build (RF-2 frontend, RF-10, RNF-2)"
+    section "frontend: build image and run lint+typecheck+tests+build"
     docker compose -f "${COMPOSE_FILE}" build frontend || return 1
-    # ``npm run build`` is part of the suite so the frontend
-    # compilation is checked on every run (plan §3 / §5, RF-10).
+    # Include `npm run build` so production compilation is checked on every run.
     docker compose -f "${COMPOSE_FILE}" run --rm --no-deps frontend \
         sh -c "npm run lint && npm run typecheck && node --test && npm run build" \
         || return 1
 }
 
 run_section_database() {
-    section "database: disposable stack + migration cycle + integration tests (RF-4, RF-5, RF-9)"
+    section "database: disposable stack + migration cycle + integration tests"
     start_disposable || return 1
     docker compose -f "${COMPOSE_FILE}" build backend || return 1
 
-    # First upgrade: empty DB -> head. Then run the integration battery
-    # to confirm the schema matches the documented model (RF-4 first half).
+    # First upgrade: empty DB -> head, then run integration tests against the schema.
     docker run --rm --network "${DOCKER_NETWORK}" \
         -e DATABASE_URL="${DATABASE_URL_VERIFY}" \
         -e REDIS_URL="${REDIS_URL_VERIFY}" \
@@ -244,11 +184,8 @@ run_section_database() {
         usher-library-backend \
         sh -c "alembic upgrade head && pytest -m integration -q" || return 1
 
-    # Downgrade to base then upgrade back to head on the SAME empty DB
-    # (RF-4 cycle). The T1 battery is the same one the first upgrade ran
-    # against; running it again after the round trip is what closes
-    # RF-5: if a constraint or index was lost in the downgrade the
-    # last upgrade's test run reports it.
+    # Round trip: downgrade to base, upgrade back to head, and re-run
+    # integration tests to confirm no constraint or index is lost.
     docker run --rm --network "${DOCKER_NETWORK}" \
         -e DATABASE_URL="${DATABASE_URL_VERIFY}" \
         -e REDIS_URL="${REDIS_URL_VERIFY}" \
@@ -259,15 +196,12 @@ run_section_database() {
 }
 
 # ---------------------------------------------------------------------------
-# Stack section helpers (RF-6, RF-7).
+# Stack section helpers.
 # ---------------------------------------------------------------------------
 #
-# The stack section exercises the recorrido de arranque documented in
-# plan §5, but under its own compose project (``-p usher-verify``)
-# so the recorrido — including the ``down -v`` that RF-6 demands —
-# never touches the development stack's containers, network or
-# volumes. A developer with the dev stack already up can run
-# ``./scripts/verify.sh stack`` (or ``all``) without disturbing it.
+# Runs the full startup walkthrough under an isolated Compose project
+# (`-p usher-verify`) with dedicated ports (`18000`/`15173`) so its
+# destructive `down -v` never touches the running development stack.
 #
 # Isolation mechanism:
 #
@@ -335,15 +269,10 @@ stack_prepare_compose() {
         find "${VERIFY_TMP_DIR}" -depth -type d -empty -delete 2>/dev/null || true
     fi
     mkdir -p "${VERIFY_TMP_DIR}"
-    # Materialise the temporary compose with sed/awk — no Python
-    # dependency (RNF-2: "solo el runtime de contenedores y un
-    # script de shell del repositorio"). The substitutions are
-    # line-based, which is robust because the development
-    # ``compose.yaml`` uses a stable indentation. The
-    # final two substitutions (JGROUPS_CLUSTER_NAME, KC_CACHE)
-    # are anchored to the existing ``KEYCLOAK_REALM:`` line so the
-    # block of extra environment variables stays under the
-    # ``environment:`` key.
+    # Materialise the temporary compose with sed/awk to avoid host runtime
+    # dependencies. Substitutions rely on the stable indentation of
+    # `compose.yaml`; JGROUPS_CLUSTER_NAME and KC_CACHE are anchored under
+    # KEYCLOAK_REALM to keep the environment mapping valid.
     sed \
         -e '/^name: usher-library[[:space:]]*$/d' \
         -e '/^    name: usher_/d' \
@@ -389,33 +318,14 @@ stack_teardown() {
 }
 
 stack_wait_or_dump() {
-    # ``up -d --wait`` exits non-zero when any service does not reach
-    # the ``healthy`` state within the healthcheck budget (plan §2.7).
-    # When that happens, name every non-healthy service and dump its
-    # logs so the developer can identify the offender (RF-7). The
-    # outer caller decides whether to fail the section; this function
-    # returns 0 when every service is healthy and 1 otherwise.
+    # `up -d --wait` exits non-zero when any service fails to reach healthy.
+    # On failure, list every non-healthy service and dump its recent logs.
     local up_output
     up_output="$(stack_compose up -d --wait 2>&1)" || {
         echo "${up_output}" | tail -n 20 >&2
-        section "stack: services failed to reach healthy (RF-7)"
-        # Discover services that did not reach ``healthy``. The Go
-        # template format
-        # ``{{.Service}}\t{{.State}}\t{{.Health}}`` gives one
-        # tab-separated row per service, e.g.
-        # ``backend<TAB>running<TAB>healthy``. We use ``--all`` so
-        # a service that died (``State=exited``) still appears;
-        # the default ``ps`` omits exited containers and the
-        # negative contract (RF-7: "name the service that did not
-        # reach healthy") would silently miss them.
-        #
-        # Cross-check against ``ps --services``: in Compose v2
-        # ``ps --services`` enumerates every service that currently
-        # has a container in the project, so a service whose
-        # container was skipped (a victim of a cascade failure,
-        # never started) may not appear there even when the
-        # cascading cause does. The union of the two lists
-        # surfaces every such victim alongside its cause.
+        section "stack: services failed to reach healthy"
+        # Use `--all` so exited containers are not omitted, and cross-check
+        # against `ps --services` to catch cascade-skipped services.
         local ps_rows services_list unhealthy=""
         ps_rows="$(stack_compose ps --all --format $'{{.Service}}\\t{{.State}}\\t{{.Health}}' 2>/dev/null || true)"
         services_list="$(stack_compose ps --services 2>/dev/null || true)"
@@ -466,11 +376,8 @@ EOF
 }
 
 stack_check_health() {
-    # ``GET /health`` must return 200 with the dependency probes
-    # reporting ``ok=true`` for postgres and redis (RF-6). Targets
-    # the verification backend port (``BACKEND_PORT``) which
-    # defaults to ``18000`` in this script, distinct from the dev
-    # backend's ``8000``.
+    # Verify `GET /health` returns 200 with postgres and redis probes ok
+    # on the verification backend port (default 18000).
     local body
     body="$(curl -fsS "http://localhost:${BACKEND_PORT}/health")" || {
         echo "ERROR: GET /health did not respond with 200 on port ${BACKEND_PORT}" >&2
@@ -482,10 +389,7 @@ stack_check_health() {
         echo "ERROR: GET /health returned status=${status}; body=${body}" >&2
         return 1
     fi
-    # The probes contract (RF-7) is that the JSON lists postgres and
-    # redis as ``ok=true``. Pull the per-probe ``ok`` flag with sed
-    # one probe at a time — RNF-2 forbids depending on any
-    # host-side JSON parser (no ``jq``, no ``python3``).
+    # Parse each probe's `ok` flag with sed to avoid host JSON parser deps.
     local probe_pg probe_redis
     probe_pg="$(printf '%s' "${body}" \
         | sed -n 's/.*"name":[[:space:]]*"postgres"[^}]*"ok":[[:space:]]*\(true\|false\).*/\1/p' \
@@ -501,13 +405,8 @@ stack_check_health() {
 }
 
 stack_check_realm_import() {
-    # The Keycloak log must show the realm being imported without
-    # error (RF-6). The check inspects the log for two strings:
-    #   1. "Realm 'usher-library' imported" — emitted by the
-    #      ``SingleFileImportProvider`` on a clean import.
-    #   2. absence of the deserialization / unrecognized-field errors
-    #      that broke spec 001 (see learnings.md, Keycloak 24 vs ≥25
-    #      field drift: ``UnrecognizedPropertyException`` and friends).
+    # Confirm Keycloak imported 'usher-library' without deserialization
+    # errors (e.g. unrecognized fields from newer Keycloak versions).
     local logs
     logs="$(stack_compose logs --no-color --tail=200 keycloak 2>&1)" || {
         echo "ERROR: could not read keycloak logs" >&2
@@ -528,14 +427,10 @@ stack_check_realm_import() {
 }
 
 stack_check_port_conflict() {
-    # Plan §2.9: occupy the backend's host port (the verification
-    # port, ``18000`` by default) with the *same* backend image so
-    # the collision exercises the exact host-port mapping the
-    # verification compose uses. The placeholder is the backend
-    # image with a long ``sleep`` — no extra image download. Compose
-    # must refuse to start the backend with a message that names
-    # the port or the offending service, and exit non-zero (RF-6).
-    section "stack: port conflict test (RF-6 — down -v + up must name the port)"
+    # Occupy the verification backend port (18000) using the verification
+    # backend image so no extra image is pulled; Compose must fail and
+    # identify the conflicting port or service.
+    section "stack: port conflict test"
     stack_teardown
     # Start the backend build so the image is present; ``build`` is
     # fast on a warm cache.
@@ -582,18 +477,17 @@ stack_check_port_conflict() {
 }
 
 run_section_stack() {
-    section "stack: recorrido de arranque completo (RF-6, RF-7) en proyecto ${STACK_PROJECT}"
+    section "stack: full isolated startup check in project ${STACK_PROJECT}"
 
     # Prepare the dedicated compose file (strips ``name:`` lines,
     # remaps ports) and bring any leftover verification resources down.
     stack_prepare_compose
     stack_teardown
 
-    # Rebuild before up (plan §2.3): the image cache can be stale.
+    # Rebuild before up so a stale image cache cannot mask changes.
     stack_compose build || return 1
 
-    # First arranque: every service must become healthy within the
-    # healthcheck budget.
+    # First startup: every service must reach healthy.
     if ! stack_wait_or_dump; then
         stack_teardown
         return 1
@@ -607,14 +501,10 @@ run_section_stack() {
         return 1
     fi
 
-    # Tear the stack down between the first arranque and the
-    # reproducibility check. This is the destructive step the
-    # recorrido demands.
+    # Tear down between the first start and the clean-slate restart check.
     stack_teardown
 
-    # Rearranque desde cero: a second ``up -d --wait`` after the
-    # destructive ``down -v`` must reproduce the same five-healthy
-    # state (RF-6).
+    # Clean restart: a second `up -d --wait` after `down -v` must reach healthy.
     if ! stack_wait_or_dump; then
         stack_teardown
         return 1
@@ -624,20 +514,16 @@ run_section_stack() {
         return 1
     fi
 
-    # Tear down before the port-conflict test so the host port is
-    # available to the colliding container.
+    # Tear down before the port-conflict test so the host port is free.
     stack_teardown
 
-    # Port-conflict test (plan §2.9). Must end with exit 0 (the
-    # negative contract is that the failure is named).
+    # Port-conflict test: must exit 0 (verifying the conflict is reported).
     if ! stack_check_port_conflict; then
         stack_teardown
         return 1
     fi
 
-    # Final teardown so the host is left clean. ``stack_teardown``
-    # already ran as part of the port-conflict test, but a final pass
-    # guarantees nothing is left behind in case any helper bailed out.
+    # Final defensive teardown so the host is left clean.
     stack_teardown
 }
 
@@ -672,11 +558,7 @@ section_all() {
     section_stack
 }
 
-# The ``stack`` section runs the recorrido de arranque (RF-6, RF-7)
-# under its own compose project so the development stack is never
-# touched. The script-level ``trap teardown_disposable`` guarantees
-# the verification project's resources are cleaned up on
-# EXIT/INT/TERM.
+# Runs the full isolated stack startup check without touching dev resources.
 section_stack() {
     if ! run_section_stack; then
         FAIL_COUNT=$((FAIL_COUNT + 1))
@@ -691,11 +573,11 @@ usage() {
 Usage: $0 [SECTION]
 
 Sections:
-  backend   lint + tests in the backend container (RF-2)
-  frontend  lint + typecheck + tests + build in the frontend container (RF-2, RF-10)
-  database  disposable stack + migration cycle + integration tests (RF-4, RF-5)
-  stack     recorrido de arranque aislado (RF-6, RF-7)
-  all       run backend, frontend, database, stack in order (default — full verification, RF-9)
+  backend   lint + tests in the backend container
+  frontend  lint + typecheck + tests + build in the frontend container
+  database  disposable stack + migration cycle + integration tests
+  stack     isolated full startup check and port-conflict test
+  all       run backend, frontend, database, stack in order (default)
 EOF
 }
 

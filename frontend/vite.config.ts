@@ -2,9 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // Vite configuration for the Usher Library frontend.
-// The development server is exposed on port 5173 of the host so the
-// provisional page is reachable from the browser (RF-10). The port
-// matches the `FRONTEND_PORT` documented in the project README.
+// Exposes the development server on port 5173 matching `FRONTEND_PORT`.
 export default defineConfig({
   plugins: [react()],
   server: {
