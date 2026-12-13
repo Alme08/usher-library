@@ -30,7 +30,7 @@
 #             stack running in parallel is not disturbed. A temporary
 #             compose file (``${REPO_ROOT}/.verify-stack/docker-compose.yml``)
 #             strips the fixed ``name:`` declarations from
-#             ``infra/docker-compose.yml`` so the network and the
+#             ``compose.yaml`` so the network and the
 #             volumes are prefixed with the project (``usher-verify_*``)
 #             instead of the global ``usher_net``/``usher_postgres_data``
 #             names that the development compose pins. The teardown
@@ -57,7 +57,7 @@ set -u
 SCRIPT_DIR="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -P -- "${SCRIPT_DIR}/.." && pwd)"
 
-COMPOSE_FILE="${REPO_ROOT}/infra/docker-compose.yml"
+COMPOSE_FILE="${REPO_ROOT}/compose.yaml"
 DOCKER_NETWORK="usher_verify_net"
 VERIFY_DB="usher-verify-db"
 VERIFY_REDIS="usher-verify-redis"
@@ -66,13 +66,13 @@ REDIS_URL_VERIFY="redis://${VERIFY_REDIS}:6379/0"
 
 # Stack section: dedicated compose project so the recorrido never touches
 # the development stack's containers, network or volumes. The ``name:``
-# lines in ``infra/docker-compose.yml`` are stripped from the temporary
+# lines in ``compose.yaml`` are stripped from the temporary
 # copy so Compose can prefix the network/volumes with ``usher-verify_``.
 #
 # The temporary compose file lives under ``${REPO_ROOT}/.verify-stack``
-# (not under ``/tmp``) so its ``build.context: ../backend`` and
-# ``../frontend`` relative paths still resolve into the repository.
-# BuildKit sandboxes refuse to follow symlinks or escape ``/tmp``.
+# (not under ``/tmp``) and rewrites build contexts and the realm bind
+# mount to absolute paths under ``${REPO_ROOT}`` so resolution does not
+# depend on the temporary directory's depth.
 STACK_PROJECT="usher-verify"
 STACK_PORT_HOLDER="usher-verify-port-holder"
 VERIFY_TMP_DIR="${REPO_ROOT}/.verify-stack"
@@ -121,7 +121,7 @@ teardown_disposable() {
     fi
     # The stack project's network and volumes live under the
     # ``usher-verify_*`` prefix (the temporary compose file removed
-    # the fixed ``name:`` lines from ``infra/docker-compose.yml``).
+    # the fixed ``name:`` lines from ``compose.yaml``).
     # Compose ``down -v`` already removes them; the defensive
     # explicit rm only catches what a crash may have left behind.
     docker network rm "${STACK_PROJECT}_usher_net" \
@@ -271,7 +271,7 @@ run_section_database() {
 #
 # Isolation mechanism:
 #
-# 1. The development compose file (``infra/docker-compose.yml``) pins
+# 1. The development compose file (``compose.yaml``) pins
 #    the project, network and volume names with explicit ``name:``
 #    declarations. With those pinned, two compose projects using the
 #    same file would still collide on the global ``usher_net``,
@@ -307,7 +307,7 @@ stack_prepare_compose() {
     # Build the temporary compose file used by every ``stack_compose``
     # invocation. The file lives at
     # ``${REPO_ROOT}/.verify-stack/docker-compose.yml`` and is a copy
-    # of ``infra/docker-compose.yml`` with four mutations:
+    # of ``compose.yaml`` with five mutations:
     #
     #   1. Every ``name:`` line (top-level project, network and
     #      volumes) is dropped, so Compose auto-names the network and
@@ -321,12 +321,11 @@ stack_prepare_compose() {
     #      remapped to the dedicated verification ports (18000 and
     #      15173) so the verification backend does not collide with
     #      the dev backend on 8000.
-    #   4. The bind mount for the Keycloak realm export is rewritten
-    #      to an absolute path. The development compose uses the
-    #      relative ``./keycloak/realm-export.json`` which would
-    #      resolve to ``${REPO_ROOT}/.verify-stack/keycloak/...``
-    #      and fail. Rewriting to the absolute path keeps the realm
-    #      reproducible on every arranque.
+    #   4. The relative build contexts (``./backend``, ``./frontend``)
+    #      and the bind mount for the Keycloak realm export
+    #      (``./infra/keycloak/realm-export.json``) are rewritten to
+    #      absolute paths under ``${REPO_ROOT}`` so the temporary copy
+    #      resolves identically regardless of directory depth.
     #   5. The verification Keycloak gets a project-scoped JGroups
     #      cluster name so the dev and the verification stacks do
     #      not try to form a single Infinispan cluster when both
@@ -340,7 +339,7 @@ stack_prepare_compose() {
     # dependency (RNF-2: "solo el runtime de contenedores y un
     # script de shell del repositorio"). The substitutions are
     # line-based, which is robust because the development
-    # ``infra/docker-compose.yml`` uses a stable indentation. The
+    # ``compose.yaml`` uses a stable indentation. The
     # final two substitutions (JGROUPS_CLUSTER_NAME, KC_CACHE)
     # are anchored to the existing ``KEYCLOAK_REALM:`` line so the
     # block of extra environment variables stays under the
@@ -351,7 +350,9 @@ stack_prepare_compose() {
         -e '/^    container_name:[[:space:]]/d' \
         -e 's|"${BACKEND_PORT:-8000}:${BACKEND_PORT:-8000}"|"${BACKEND_PORT:-18000}:${BACKEND_PORT:-18000}"|' \
         -e 's|"${FRONTEND_PORT:-5173}:5173"|"${FRONTEND_PORT:-15173}:5173"|' \
-        -e "s|\\./keycloak/realm-export\\.json|${REPO_ROOT}/infra/keycloak/realm-export.json|" \
+        -e "s|context: \\./backend|context: ${REPO_ROOT}/backend|" \
+        -e "s|context: \\./frontend|context: ${REPO_ROOT}/frontend|" \
+        -e "s|\\./infra/keycloak/realm-export\\.json|${REPO_ROOT}/infra/keycloak/realm-export.json|" \
         "${COMPOSE_FILE}" > "${VERIFY_COMPOSE_FILE}"
     # Append the verification-only env vars to the keycloak
     # ``environment:`` block. Inserting after the

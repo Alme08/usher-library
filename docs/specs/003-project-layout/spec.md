@@ -48,10 +48,10 @@ El objetivo es dejar el layout convencional y limpio con **cero cambios de compo
 - Publicar a remoto (lo hace el usuario).
 
 ## Criterios de finalización
-- [ ] **Clon limpio:** tras `cp .env.example .env && docker compose up -d --wait` en un clon desechable, los 5 servicios están healthy y `down -v` se ejecuta solo sobre el clon (RF-1, RF-9).
-- [ ] **Ruta antigua a cero:** `git grep -nE 'infra/docker-compose' -- . ':(exclude)docs/specs/001-foundation/**' ':(exclude)docs/specs/002-foundation-ci/**' ':(exclude)docs/specs/003-project-layout/**' ':(exclude)docs/specs/004-hygiene/**' ':(exclude)docs/decisions/**'` devuelve 0 coincidencias (RF-2, RF-10).
-- [ ] **Configuración idéntica:** diff vacío entre `config-before.txt` y `config-after.txt` con secretos redactados (RF-8, RNF-1).
-- [ ] **Datos conservados:** el marcador en PostgreSQL sobrevive al primer `docker compose up -d --wait` en `usher_postgres_data` sin ejecutar `down -v` en dev (RF-9).
-- [ ] **Verificación y congelación:** `./scripts/verify.sh all` en verde conservando `usher-library` / `usher_net` / `usher_*_data` intactos, y los 4 trabajos de CI en verde tras publicar (RF-5, RF-11).
-- [ ] **Documentación y ADR:** existe `docs/decisions/ADR-0009-layout-repositorio.md`, `infrastructure.md` §10 y §12 están actualizados, y `AGENTS.md` / `README.md` no usan `-f` ni rutas inexistentes (RF-7, RF-10).
-- [ ] **Raíz limpia:** sin ruido de raíz y sin entradas inesperadas en `git status --porcelain` respecto a la línea base (RF-6, RNF-3).
+- [x] **Arranque desde cero validado:** `docker compose up -d --wait` desde la raíz deja 5/5 servicios healthy y la sección `stack` de `verify.sh` valida arranque desde cero + `down -v` + rearranque sobre proyecto aislado `usher-verify` sin tocar `usher_postgres_data` (RF-1, RF-9). *(Nota: no se ejecuta `down -v` con `compose.yaml` sin parchear en el mismo daemon Docker de desarrollo porque `name: usher_postgres_data` está fijado y destruiría el volumen de desarrollo.)*
+- [x] **Ruta antigua a cero:** `git grep -nE 'infra/docker-compose' -- . ':(exclude)docs/specs/001-foundation/**' ':(exclude)docs/specs/002-foundation-ci/**' ':(exclude)docs/specs/003-project-layout/**' ':(exclude)docs/specs/004-hygiene/**' ':(exclude)docs/decisions/**'` devuelve 0 coincidencias (RF-2, RF-10).
+- [x] **Configuración idéntica:** diff vacío entre `config-before.txt` y `config-after.txt` con secretos redactados (RF-8, RNF-1).
+- [x] **Datos conservados:** el marcador en PostgreSQL sobrevive al primer `docker compose up -d --wait` en `usher_postgres_data` sin ejecutar `down -v` en dev (RF-9).
+- [ ] **Verificación y congelación:** `./scripts/verify.sh all` en verde (4/4 secciones) conservando `usher-library` / `usher_net` / `usher_*_data` intactos; pendiente confirmar los 4 trabajos de CI en verde tras publicar (RF-5, RF-11).
+- [x] **Documentación y ADR:** existe `docs/decisions/ADR-0009-layout-repositorio.md`, `infrastructure.md` §10 y §12 están actualizados, y `AGENTS.md` / `README.md` no usan `-f` ni rutas inexistentes (RF-7, RF-10).
+- [x] **Raíz limpia:** sin ruido de raíz y sin entradas inesperadas en `git status --porcelain` respecto a la línea base (RF-6, RNF-3).

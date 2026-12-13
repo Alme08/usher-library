@@ -6,9 +6,10 @@ El libro es el centro de la experiencia; las interacciones sociales viven alrede
 Monolito modular: React + TypeScript + Vite (`frontend/`), Python + FastAPI (`backend/`), PostgreSQL, Redis, Keycloak (OIDC), Caddy, Docker, GitHub Actions.
 
 ```text
+compose.yaml       orquestación Docker Compose de desarrollo
 frontend/          aplicación React + TypeScript
 backend/           API FastAPI, dominio y migraciones Alembic
-infra/             Docker Compose, Keycloak y activos de infraestructura
+infra/             activos de contenedores (Keycloak)
 scripts/           verificación local (verify.sh)
 content/           contenido fuente del libro (futura)
 docs/
@@ -45,5 +46,5 @@ Nueva dependencia importante · nuevo servicio de infraestructura · cambio de m
 ## Verificación
 - Backend: `cd backend && ruff check . && pytest -q`
 - Frontend: `cd frontend && npm run lint && npm run typecheck && node --test && npm run build`
-- Compose: `docker compose -f infra/docker-compose.yml up -d --wait`
+- Compose: `docker compose up -d --wait`
 - Completa (espejo de CI): `./scripts/verify.sh`

@@ -8,9 +8,10 @@ This repository hosts the frontend, backend and infrastructure as a single monor
 ## Repository structure
 
 ```text
+compose.yaml            Docker Compose orchestration for local development
 backend/                Python + FastAPI application
 frontend/               React + TypeScript + Vite application
-infra/                  Docker Compose orchestration and local infrastructure
+infra/                  Container assets (Keycloak realm export)
 content/                Source book content (seeded by a later spec)
 docs/                   Product, architecture, decisions and SDD specs
 ```
@@ -38,7 +39,7 @@ From a freshly cloned repository:
    ```
 2. Bring the full environment up with a single command:
    ```bash
-   docker compose -f infra/docker-compose.yml up
+   docker compose up
    ```
 
 On first run Compose will:
@@ -51,24 +52,24 @@ On first run Compose will:
 Stop the environment with `Ctrl+C`, or in another terminal:
 
 ```bash
-docker compose -f infra/docker-compose.yml down
+docker compose down
 ```
 
 ## Useful commands
 
-All commands below assume `docker compose -f infra/docker-compose.yml` as the base; they are listed here as a reference and will be expanded in later specs.
+All commands below run from the repository root using `compose.yaml`; they are listed here as a reference and will be expanded in later specs.
 
 ```bash
 # Run backend tests (pytest, inside the backend container)
-docker compose -f infra/docker-compose.yml exec backend pytest
+docker compose exec backend pytest
 
 # Run frontend tests (node --test, inside the frontend container)
-docker compose -f infra/docker-compose.yml exec frontend npm test
+docker compose exec frontend npm test
 
 # Manual migration cycle (apply / revert / re-apply)
-docker compose -f infra/docker-compose.yml exec backend alembic upgrade head
-docker compose -f infra/docker-compose.yml exec backend alembic downgrade base
-docker compose -f infra/docker-compose.yml exec backend alembic upgrade head
+docker compose exec backend alembic upgrade head
+docker compose exec backend alembic downgrade base
+docker compose exec backend alembic upgrade head
 ```
 
 ## Local verification
@@ -93,7 +94,7 @@ the remote CI (RF-9) is:
   15173 instead of the dev ports 8000 and 5173, and its network
   and volumes are prefixed `usher-verify_*` (the temporary
   compose file generated inside the script strips the fixed
-  `name:` lines from `infra/docker-compose.yml`). The teardown
+  `name:` lines from `compose.yaml`). The teardown
   inside the script removes only the verification project's
   resources.
 - `all` (default) — runs `backend`, `frontend`, `database` and `stack`

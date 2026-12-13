@@ -4,7 +4,7 @@
 - **Python 3.14 asyncio**: `asyncio.get_event_loop().run_until_complete(...)` falla con `RuntimeError`; usar `asyncio.run(...)` o `@pytest.mark.asyncio`.
 - **Tests deterministas de espera**: nunca combinar `time.monotonic` real con `asyncio.sleep` real; inyectar `clock` y un `sleep` fake que avance el reloj.
 - **Imports async de BD**: importar `sqlalchemy.ext.asyncio` o `asyncpg` dentro de funciones async (no al top-level) para que los tests offline corran sin BD/greenlet.
-- **pytest-asyncio**: fixtures `scope="class"` como métodos de instancia están deprecados; usar constantes/fixtures a nivel de módulo.
+- **pytest-asyncio**: fixtures `scope="class"` como métodos de instancia están deprecados (usar constantes/fixtures a nivel de módulo); fijar `asyncio_default_fixture_loop_scope = "function"` en `pyproject.toml` para que `filterwarnings = ["error"]` no falle con `PytestDeprecationWarning`.
 - **Starlette 1.8**: `StarletteDeprecationWarning` hereda de `UserWarning`, no de `DeprecationWarning`; si `filterwarnings` usa `"error"`, ignorar explícitamente `ignore::starlette.exceptions.StarletteDeprecationWarning`.
 
 ## Alembic / PostgreSQL

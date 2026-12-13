@@ -20,8 +20,8 @@
 #     `.env.example`. Secrets are NEVER hardcoded here.
 #
 # Verification: validated statically in this phase and confirmed with
-# runtime on 2026-10-14 (``docker compose -f infra/docker-compose.yml
-# up -d --wait`` deja los 5 servicios healthy; ver tareas T5/T6 en
+# runtime on 2026-10-14 (``docker compose up -d --wait`` deja los 5
+# servicios healthy; ver tareas T5/T6 en
 # docs/specs/001-foundation/tasks.md).
 
 name: usher-library
@@ -100,7 +100,7 @@ services:
     volumes:
       # Read-only mount of the realm definition. Keeping it read-only
       # prevents container processes from mutating the source file.
-      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - ./infra/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
       - keycloak_data:/opt/keycloak/data
     networks:
       - usher_net
@@ -145,7 +145,7 @@ services:
     # second line of defence so partial-start does not produce a false
     # failure.
     build:
-      context: ../backend
+      context: ./backend
       dockerfile: Dockerfile
     container_name: usher-backend
     restart: unless-stopped
@@ -200,7 +200,7 @@ services:
     # Vite dev server. It exposes the provisional page on the host's
     # `FRONTEND_PORT` (5173 by default, RF-5, RF-10).
     build:
-      context: ../frontend
+      context: ./frontend
       dockerfile: Dockerfile
     container_name: usher-frontend
     restart: unless-stopped

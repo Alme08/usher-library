@@ -43,9 +43,9 @@ No se tocan: `backend/`, `frontend/`, `.github/`, `docs/product/`, `docs/learnin
 - Clon limpio: `cp .env.example .env && docker compose up -d --wait` → 5 healthy; `down -v` solo en `/tmp/usher-spec003-clone`.
 
 ## Checklist de bloques
-1. [ ] **Línea base (RF-8, RF-9):** capturar `status-before.txt`, `config-before.txt` e insertar marcador `spec003_layout_marker` en la BD dev.
-2. [ ] **Movimiento de Compose y `.gitignore` (RF-1, RF-3, RF-4, RF-8):** `git mv` a `compose.yaml`, ajustar rutas/cabecera, retirar `infra/.gitkeep`, actualizar `.gitignore` y verificar diff vacío en `config-after.txt`.
-3. [ ] **Adaptación de `scripts/verify.sh` (RF-5):** actualizar `COMPOSE_FILE` y reescritura de rutas absolutas; verificar con `./scripts/verify.sh stack`.
-4. [ ] **Documentación y ADR-0009 (RF-2, RF-7, RF-10):** actualizar `AGENTS.md`, `README.md`, `docs/architecture/infrastructure.md` (§10 y §12), crear `ADR-0009-layout-repositorio.md` y comprobar `git grep` a 0.
-5. [ ] **Limpieza de raíz y runtime completo (RF-6, RF-9, RF-11):** limpiar artefactos de raíz, levantar dev con `docker compose up -d --wait`, validar marcador en PostgreSQL, correr `./scripts/verify.sh all` y probar clon limpio en `/tmp/usher-spec003-clone`.
-6. [ ] **Cierre CI (RF-11):** tras publicación del usuario, confirmar los 4 trabajos de CI en verde.
+1. [x] **Línea base (RF-8, RF-9):** capturar `status-before.txt`, `config-before.txt` e insertar marcador `spec003_layout_marker` en la BD dev.
+2. [x] **Movimiento de Compose y `.gitignore` (RF-1, RF-3, RF-4, RF-8):** `mv` a `compose.yaml`, ajustar rutas/cabecera, retirar `infra/.gitkeep`, actualizar `.gitignore` y verificar diff vacío en `config-after.txt`.
+3. [x] **Adaptación de `scripts/verify.sh` (RF-5):** actualizar `COMPOSE_FILE` y reescritura de rutas absolutas; verificado dentro de `./scripts/verify.sh all`.
+4. [x] **Documentación y ADR-0009 (RF-2, RF-7, RF-10):** actualizar `AGENTS.md`, `README.md`, `docs/architecture/infrastructure.md` (§10 y §12), crear `ADR-0009-layout-repositorio.md` y comprobar `git grep` a 0.
+5. [x] **Limpieza de raíz y runtime completo (RF-6, RF-9, RF-11):** limpiar artefactos de raíz, levantar dev con `docker compose up -d --wait`, validar marcador en PostgreSQL y correr `./scripts/verify.sh all` (4/4 secciones en verde; incluyó ajuste autorizado `asyncio_default_fixture_loop_scope = "function"` en `backend/pyproject.toml`).
+6. [ ] **Cierre CI (RF-11):** tras commitear y publicar por el usuario, confirmar los 4 trabajos de CI en verde (y cerrar `Estado: implementada` en `spec.md`).

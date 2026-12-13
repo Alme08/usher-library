@@ -26,11 +26,11 @@ Related documents:
 ## 2. Container Inventory
 
 The runtime is composed of five services declared in
-`infra/docker-compose.yml`. Backend and frontend images are built from
+`compose.yaml`. Backend and frontend images are built from
 the repository itself; the data services come from public images
 pinned by tag. All services run on a single bridge network named
 `usher_net`. The compose project name (`name: usher-library`) is
-declared in `infra/docker-compose.yml`.
+declared in `compose.yaml`.
 
 | Service    | Image                                  | Build context          | Restart           | Healthcheck                                                                                |
 |------------|----------------------------------------|------------------------|-------------------|--------------------------------------------------------------------------------------------|
@@ -64,14 +64,14 @@ Each service declares a Compose `healthcheck.test`; the other
 services depend on it via `depends_on: condition: service_healthy`.
 The Keycloak probe is TCP-only because the `ubi9-micro` base image
 of Keycloak 24 does not ship `curl` or `wget` (see ADR-0003 and the
-`infra/docker-compose.yml` block).
+`compose.yaml` block).
 
 ---
 
 ## 3. Networks
 
 A single bridge network `usher_net` is declared in
-`infra/docker-compose.yml`:
+`compose.yaml`:
 
 ```text
 name: usher_net
@@ -92,7 +92,7 @@ The composite-support authentication and API surface are documented in
 
 ## 4. Volumes
 
-Development volumes declared in `infra/docker-compose.yml`:
+Development volumes declared in `compose.yaml`:
 
 | Service    | Volume                  | Mount                            |
 |------------|-------------------------|----------------------------------|
@@ -113,7 +113,7 @@ destroyed on teardown.
 
 In development the backend and frontend publish direct host ports,
 without a reverse proxy. The mapping is environment-driven
-(`infra/docker-compose.yml`):
+(`compose.yaml`):
 
 | Service    | Host port (default) | Container port |
 |------------|---------------------|----------------|
@@ -126,7 +126,7 @@ via `docker compose exec postgres psql ...`; the host ports of
 5432 and 6379 are intentionally not mapped.
 
 This matches `docs/architecture/overview.md` §16 "Development" and
-`README.md` "Quick start" (`docker compose -f infra/docker-compose.yml up`).
+`README.md` "Quick start" (`docker compose up`).
 Caddy is not in this composition: the production proxy is out of
 scope for the development environment.
 
@@ -247,7 +247,7 @@ docker run -d --rm --name usher-verify-db --network usher_verify_net \
   postgres:16-alpine
 docker run -d --rm --name usher-verify-redis --network usher_verify_net \
   redis:7-alpine
-docker compose -f infra/docker-compose.yml build backend
+docker compose build backend
 docker run --rm --network usher_verify_net \
   -e DATABASE_URL=postgresql+asyncpg://usher:verify@usher-verify-db:5432/usher_verify \
   -e REDIS_URL=redis://usher-verify-redis:6379/0 -e USHER_RUN_INTEGRATION=1 \
@@ -323,12 +323,11 @@ project** so it can run in parallel with the development stack and
 still leave every development resource intact. The shape:
 
 1. The script prepares a temporary compose at
-   `${REPO_ROOT}/.verify-stack/docker-compose.yml` (the path lives
-   inside the repo so BuildKit sandboxes can follow the
-   `build.context: ../backend` and `../frontend` relatives; the
-   directory is gitignored). The temporary file is a copy of
-   `infra/docker-compose.yml` with these mutations applied via
-   `sed`/`awk` (RNF-2: no Python, no `jq` on the host):
+   `${REPO_ROOT}/.verify-stack/docker-compose.yml` (the directory is
+   gitignored and sits inside the repo so BuildKit sandboxes stay
+   within allowed workspace paths). The temporary file is a copy of
+   `compose.yaml` with these mutations applied via `sed`/`awk`
+   (RNF-2: no Python, no `jq` on the host):
 
    - the top-level `name: usher-library` line is removed so Compose
      uses the `-p` value as the project name;
@@ -344,9 +343,12 @@ still leave every development resource intact. The shape:
    - the host-port mapping for the frontend is rewritten from
      `${FRONTEND_PORT:-5173}:5173` to
      `${FRONTEND_PORT:-15173}:5173`;
-   - the relative bind mount `./keycloak/realm-export.json` is
-     rewritten to the absolute path
-     `${REPO_ROOT}/infra/keycloak/realm-export.json`;
+   - the relative build contexts (`./backend`, `./frontend`) and the
+     relative bind mount (`./infra/keycloak/realm-export.json`) are
+     rewritten to absolute paths (`${REPO_ROOT}/backend`,
+     `${REPO_ROOT}/frontend`,
+     `${REPO_ROOT}/infra/keycloak/realm-export.json`) so resolution is
+     independent of the temporary copy's directory depth;
    - two extra environment variables are appended to the Keycloak
      `environment:` block: `JGROUPS_CLUSTER_NAME: usher-verify`
      and `KC_CACHE: local`. Without `KC_CACHE=local`, the
@@ -421,7 +423,7 @@ elevated privileges to clean up after a CI run.
 
 ## 11. Container Restart Policy
 
-All services in `infra/docker-compose.yml` declare
+All services in `compose.yaml` declare
 `restart: unless-stopped`. This is the default Compose behaviour for
 local development and matches the operation described in
 `README.md`: bring the stack up, work with it, and let Compose
@@ -447,6 +449,7 @@ the local tool, not the production runtime.
   `ADR-0004-docker-compose.md`,
   `ADR-0005-fastapi.md`, `ADR-0006-react-typescript-vite.md`,
   `ADR-0007-github-actions.md`,
-  `ADR-0008-decisiones-menores.md`.
+  `ADR-0008-decisiones-menores.md`,
+  `ADR-0009-layout-repositorio.md`.
 - `docs/specs/002-foundation-ci/spec.md` RF-1, RF-2, RF-6, RF-7,
   RF-9, RF-11.
