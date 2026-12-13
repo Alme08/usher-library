@@ -15,7 +15,7 @@ content/                Source book content (seeded by a later spec)
 docs/                   Product, architecture, decisions and SDD specs
 ```
 
-The full architecture and design constraints live under `docs/architecture/` and `docs/constitution.md`.
+The full architecture and design constraints live under `docs/architecture/` and `AGENTS.md`.
 
 ## Prerequisites
 
@@ -126,9 +126,7 @@ For the full configuration surface, see `docs/architecture/` and the active spec
 
 ## Documentation
 
-- `AGENTS.md` — operating manual for agents and contributors.
-- `MEMORY.md` — short-lived project memory between sessions.
-- `docs/constitution.md` — non-negotiable principles.
+- `AGENTS.md` — operating manual and core invariants for agents and contributors.
 - `docs/architecture/` — architecture overview, system, database, authentication, security, infrastructure.
 - `docs/decisions/` — Architecture Decision Records (ADRs).
 - `docs/specs/` — Spec-Driven Development specs, plans and tasks.

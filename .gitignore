@@ -58,3 +58,6 @@ infra/.env
 # infra/docker-compose.yml with ``name:`` declarations stripped so the
 # verification compose project can be isolated from the development one.
 .verify-stack/
+
+# Local agent skills and configuration
+.agents/
