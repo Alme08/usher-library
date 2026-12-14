@@ -1,4 +1,4 @@
-"""Backend startup entrypoint: wait for dependencies, guard migrations, exec uvicorn.
+"""Backend startup entrypoint: wait for dependencies, migrate, ingest books, exec uvicorn.
 
 Retries PostgreSQL and Redis probes with exponential backoff up to a
 fixed total timeout. On timeout it raises `DependencyUnavailableError`
@@ -8,8 +8,11 @@ exits non-zero.
 Once dependencies respond, it inspects PostgreSQL state and asks
 `decideMigrationAction` whether to run `alembic upgrade head` (empty or
 Alembic-managed database) or abort non-zero without touching data (user
-tables present without `alembic_version`). Only after migrations succeed
-does it hand off to uvicorn.
+tables present without `alembic_version`). After migrations succeed, it
+runs idempotent canonical book ingestion with new-version publication
+disabled so unexpected content drift aborts startup loudly rather than
+mutating or versioning published text silently. Only then does it hand
+off to uvicorn.
 
 The wait helper accepts injectable `sleep` and `clock` callables so
 tests run deterministically without sleeping.
@@ -312,6 +315,18 @@ def _run_alembic_upgrade(settings) -> None:
         ) from exc
 
 
+async def _run_book_ingestion(settings):
+    """Run idempotent canonical book ingestion without silent version bumps."""
+    from app.cli.ingest_books import run_ingest
+
+    return await run_ingest(
+        content_dir=Path(settings.content_dir),
+        database_url=settings.database_url,
+        redis_url=settings.redis_url,
+        allow_new_version=False,
+    )
+
+
 logger = logging.getLogger("app.core.startup")
 
 
@@ -463,8 +478,29 @@ async def _amain() -> int:
             return 3
         logger.info("migrations applied successfully")
 
-    # ``action == "skip"`` falls through: there is nothing to do, so
-    # uvicorn starts immediately.
+    # ``action == "skip"`` falls through: migrations are already up to date.
+
+    # Idempotent book ingestion: publish v1 on a clean database, skip when
+    # unchanged, and abort loudly on content drift so published text is never
+    # versioned silently at startup.
+    from app.application.book_ingestion import ContentDriftError
+
+    try:
+        ingestion_results = await _run_book_ingestion(settings)
+    except ContentDriftError as exc:
+        logger.error("refusing to auto-ingest: %s", exc)
+        return 4
+    except Exception as exc:  # noqa: BLE001 - fail fast with clear diagnostic
+        logger.error("book ingestion failed: %s: %s", type(exc).__name__, exc)
+        return 5
+
+    for result in ingestion_results:
+        logger.info(
+            "canonical book '%s': action=%s version=%d",
+            result.slug,
+            result.action,
+            result.version_number,
+        )
 
     _exec_uvicorn(settings)
     # `os.execvp` does not return on success, so the line below is

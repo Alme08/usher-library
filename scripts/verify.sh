@@ -178,8 +178,10 @@ run_section_database() {
 
     # First upgrade: empty DB -> head, then run integration tests against the schema.
     docker run --rm --network "${DOCKER_NETWORK}" \
+        -v "${REPO_ROOT}/content:/app/content:ro" \
         -e DATABASE_URL="${DATABASE_URL_VERIFY}" \
         -e REDIS_URL="${REDIS_URL_VERIFY}" \
+        -e CONTENT_DIR=/app/content \
         -e USHER_RUN_INTEGRATION=1 \
         usher-library-backend \
         sh -c "alembic upgrade head && pytest -m integration -q" || return 1
@@ -187,8 +189,10 @@ run_section_database() {
     # Round trip: downgrade to base, upgrade back to head, and re-run
     # integration tests to confirm no constraint or index is lost.
     docker run --rm --network "${DOCKER_NETWORK}" \
+        -v "${REPO_ROOT}/content:/app/content:ro" \
         -e DATABASE_URL="${DATABASE_URL_VERIFY}" \
         -e REDIS_URL="${REDIS_URL_VERIFY}" \
+        -e CONTENT_DIR=/app/content \
         -e USHER_RUN_INTEGRATION=1 \
         usher-library-backend \
         sh -c "alembic downgrade base && alembic upgrade head && pytest -m integration -q" \
@@ -282,6 +286,7 @@ stack_prepare_compose() {
         -e "s|context: \\./backend|context: ${REPO_ROOT}/backend|" \
         -e "s|context: \\./frontend|context: ${REPO_ROOT}/frontend|" \
         -e "s|\\./infra/keycloak/realm-export\\.json|${REPO_ROOT}/infra/keycloak/realm-export.json|" \
+        -e "s|\\./content:/app/content:ro|${REPO_ROOT}/content:/app/content:ro|" \
         "${COMPOSE_FILE}" > "${VERIFY_COMPOSE_FILE}"
     # Append the verification-only env vars to the keycloak
     # ``environment:`` block. Inserting after the
@@ -404,6 +409,31 @@ stack_check_health() {
     echo "GET /health: status=ok, probes ok (postgres, redis)"
 }
 
+stack_check_book_api() {
+    # Verify automatic book ingestion and the public reading API on the
+    # verification backend port (default 18000).
+    local url="http://localhost:${BACKEND_PORT}/api/v1/books/the-fall-of-the-house-of-usher/chapters/1"
+    local headers_file="${VERIFY_TMP_DIR}/book-headers.txt"
+    local body
+    body="$(curl -fsS -D "${headers_file}" "${url}")" || {
+        echo "ERROR: GET ${url} did not respond with 200" >&2
+        return 1
+    }
+    if ! printf '%s' "${body}" | grep -q "The Fall of the House of Usher"; then
+        echo "ERROR: GET ${url} did not include expected book title" >&2
+        return 1
+    fi
+    if ! printf '%s' "${body}" | grep -q "During the whole of a dull, dark, and soundless day"; then
+        echo "ERROR: GET ${url} did not include expected opening narrative text" >&2
+        return 1
+    fi
+    if ! grep -qi "^etag:" "${headers_file}"; then
+        echo "ERROR: GET ${url} did not return an ETag header" >&2
+        return 1
+    fi
+    echo "GET /api/v1/books/.../chapters/1: status=200, canonical text and ETag verified"
+}
+
 stack_check_realm_import() {
     # Confirm Keycloak imported 'usher-library' without deserialization
     # errors (e.g. unrecognized fields from newer Keycloak versions).
@@ -496,6 +526,10 @@ run_section_stack() {
         stack_teardown
         return 1
     fi
+    if ! stack_check_book_api; then
+        stack_teardown
+        return 1
+    fi
     if ! stack_check_realm_import; then
         stack_teardown
         return 1
@@ -510,6 +544,10 @@ run_section_stack() {
         return 1
     fi
     if ! stack_check_health; then
+        stack_teardown
+        return 1
+    fi
+    if ! stack_check_book_api; then
         stack_teardown
         return 1
     fi

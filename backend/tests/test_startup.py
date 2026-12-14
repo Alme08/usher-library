@@ -426,6 +426,10 @@ class TestStartupEntrypoint:
             patch(
                 "app.core.startup._run_alembic_upgrade"
             ) as fake_upgrade,
+            patch(
+                "app.core.startup._run_book_ingestion",
+                AsyncMock(return_value=[]),
+            ),
             patch("app.core.startup.os.execvp") as fake_exec,
             patch(
                 "app.core.startup._configure_logging",
@@ -597,6 +601,10 @@ class TestStartupMigrationGuard:
             patch(
                 "app.core.startup._run_alembic_upgrade"
             ) as fake_upgrade,
+            patch(
+                "app.core.startup._run_book_ingestion",
+                AsyncMock(return_value=[]),
+            ),
             patch("app.core.startup.os.execvp") as fake_exec,
             patch(
                 "app.core.startup._configure_logging",
@@ -644,6 +652,10 @@ class TestStartupMigrationGuard:
             patch(
                 "app.core.startup._run_alembic_upgrade"
             ) as fake_upgrade,
+            patch(
+                "app.core.startup._run_book_ingestion",
+                AsyncMock(return_value=[]),
+            ),
             patch("app.core.startup.os.execvp") as fake_exec,
             patch(
                 "app.core.startup._configure_logging",
@@ -949,3 +961,156 @@ class TestAlembicIniPath:
         assert "0003_users_styles_audit" in head_ids, (
             f"expected 0003_users_styles_audit among revisions, got {head_ids}"
         )
+
+
+class TestStartupBookIngestion:
+    """Startup auto-ingestion runs after migrations and aborts loudly on content drift."""
+
+    @staticmethod
+    def _ok_probe() -> Callable[[], Awaitable[bool]]:
+        async def _probe() -> bool:
+            return True
+
+        return _probe
+
+    def _settings(self):
+        from app.core.config import Settings
+
+        return Settings(
+            backend_host="127.0.0.1",
+            backend_port=8765,
+            startup_timeout_seconds=2.0,
+            startup_initial_delay=0.1,
+            startup_max_delay=0.2,
+        )
+
+    @pytest.mark.asyncio
+    async def test_runs_book_ingestion_after_migrations_and_before_exec(self) -> None:
+        from uuid import uuid4
+
+        from app.application.book_ingestion import IngestionResult
+
+        events: list[str] = []
+
+        async def _migrated(_settings) -> DbState:
+            return DbState(hasAlembicVersion=True, hasUserTables=True)
+
+        def _fake_upgrade(_settings) -> None:
+            events.append("migrate")
+
+        async def _fake_ingest(_settings):
+            events.append("ingest")
+            return [
+                IngestionResult(
+                    slug="the-fall-of-the-house-of-usher",
+                    action="publish_initial",
+                    version_number=1,
+                    content_hash="a" * 64,
+                    book_version_id=uuid4(),
+                )
+            ]
+
+        def _fake_exec(*_args, **_kwargs) -> None:
+            events.append("exec")
+
+        with (
+            patch("app.core.startup._probe_postgres_alive", self._ok_probe()),
+            patch("app.core.startup._probe_redis_alive", self._ok_probe()),
+            patch("app.core.startup._inspect_db_state", AsyncMock(side_effect=_migrated)),
+            patch("app.core.startup._run_alembic_upgrade", _fake_upgrade),
+            patch("app.core.startup._run_book_ingestion", AsyncMock(side_effect=_fake_ingest)),
+            patch("app.core.startup.os.execvp", side_effect=_fake_exec),
+            patch("app.core.startup._configure_logging", lambda: None),
+            patch("app.core.startup._get_settings_or_cached", lambda: self._settings()),
+        ):
+            exit_code = await _amain()
+
+        assert exit_code == 0
+        assert events == ["migrate", "ingest", "exec"]
+
+    @pytest.mark.asyncio
+    async def test_content_drift_aborts_startup_without_exec(self) -> None:
+        from app.application.book_ingestion import ContentDriftError
+
+        async def _migrated(_settings) -> DbState:
+            return DbState(hasAlembicVersion=True, hasUserTables=True)
+
+        drift = ContentDriftError(
+            slug="the-fall-of-the-house-of-usher",
+            existing_hash="a" * 64,
+            incoming_hash="b" * 64,
+        )
+
+        with (
+            patch("app.core.startup._probe_postgres_alive", self._ok_probe()),
+            patch("app.core.startup._probe_redis_alive", self._ok_probe()),
+            patch("app.core.startup._inspect_db_state", AsyncMock(side_effect=_migrated)),
+            patch("app.core.startup._run_alembic_upgrade"),
+            patch("app.core.startup._run_book_ingestion", AsyncMock(side_effect=drift)),
+            patch("app.core.startup.os.execvp") as fake_exec,
+            patch("app.core.startup._configure_logging", lambda: None),
+            patch("app.core.startup.logger") as fake_logger,
+            patch("app.core.startup._get_settings_or_cached", lambda: self._settings()),
+        ):
+            exit_code = await _amain()
+
+        assert exit_code == 4
+        fake_exec.assert_not_called()
+        formatted = " ".join(
+            str(arg) for call in fake_logger.error.call_args_list for arg in call.args
+        )
+        assert "publish-new-version" in formatted
+
+    @pytest.mark.asyncio
+    async def test_invalid_content_aborts_startup_without_exec(self) -> None:
+        from app.domain.book_content import BookContentError
+
+        async def _migrated(_settings) -> DbState:
+            return DbState(hasAlembicVersion=True, hasUserTables=True)
+
+        with (
+            patch("app.core.startup._probe_postgres_alive", self._ok_probe()),
+            patch("app.core.startup._probe_redis_alive", self._ok_probe()),
+            patch("app.core.startup._inspect_db_state", AsyncMock(side_effect=_migrated)),
+            patch("app.core.startup._run_alembic_upgrade"),
+            patch(
+                "app.core.startup._run_book_ingestion",
+                AsyncMock(side_effect=BookContentError("missing manifest")),
+            ),
+            patch("app.core.startup.os.execvp") as fake_exec,
+            patch("app.core.startup._configure_logging", lambda: None),
+            patch("app.core.startup.logger") as fake_logger,
+            patch("app.core.startup._get_settings_or_cached", lambda: self._settings()),
+        ):
+            exit_code = await _amain()
+
+        assert exit_code == 5
+        fake_exec.assert_not_called()
+        formatted = " ".join(
+            str(arg) for call in fake_logger.error.call_args_list for arg in call.args
+        )
+        assert "missing manifest" in formatted
+
+    @pytest.mark.asyncio
+    async def test_migration_abort_skips_book_ingestion(self) -> None:
+        async def _tables_without_history(_settings) -> DbState:
+            return DbState(hasAlembicVersion=False, hasUserTables=True)
+
+        with (
+            patch("app.core.startup._probe_postgres_alive", self._ok_probe()),
+            patch("app.core.startup._probe_redis_alive", self._ok_probe()),
+            patch(
+                "app.core.startup._inspect_db_state",
+                AsyncMock(side_effect=_tables_without_history),
+            ),
+            patch("app.core.startup._run_alembic_upgrade"),
+            patch("app.core.startup._run_book_ingestion", AsyncMock()) as fake_ingest,
+            patch("app.core.startup.os.execvp") as fake_exec,
+            patch("app.core.startup._configure_logging", lambda: None),
+            patch("app.core.startup._get_settings_or_cached", lambda: self._settings()),
+        ):
+            exit_code = await _amain()
+
+        assert exit_code == 2
+        fake_ingest.assert_not_awaited()
+        fake_exec.assert_not_called()

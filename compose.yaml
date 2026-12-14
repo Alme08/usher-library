@@ -128,6 +128,12 @@ services:
       BACKEND_PORT: ${BACKEND_PORT:-8000}
       PROBE_TIMEOUT_SECONDS: ${PROBE_TIMEOUT_SECONDS:-1.0}
       STARTUP_TIMEOUT_SECONDS: ${STARTUP_TIMEOUT_SECONDS:-30.0}
+      CONTENT_DIR: /app/content
+      BOOK_CACHE_TTL_SECONDS: ${BOOK_CACHE_TTL_SECONDS:-300}
+    volumes:
+      # Read-only mount of canonical literary source files so ingestion runs
+      # offline without baking book assets into the backend image.
+      - ./content:/app/content:ro
     ports:
       # Direct host mapping (no reverse proxy in development).
       # If the host port is busy, Compose reports the offending service and port.

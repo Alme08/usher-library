@@ -1,29 +1,51 @@
 """FastAPI application factory.
 
 The factory pattern lets tests instantiate an isolated application
-with dependency overrides (see `tests/test_health_api.py`). Production
-entry points call `create_app()` to obtain the configured instance
-and `uvicorn` runs it.
+with dependency overrides (see `tests/test_health_api.py` and
+`tests/test_books_api.py`). Production entry points call `create_app()`
+to obtain the configured instance and `uvicorn` runs it.
 """
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
+from app.api.books import router as books_router
+from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
+
+
+@asynccontextmanager
+async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Dispose lazily created database and cache clients on shutdown."""
+    try:
+        yield
+    finally:
+        cache = getattr(application.state, "book_cache", None)
+        if cache is not None:
+            await cache.close()
+        engine = getattr(application.state, "db_engine", None)
+        if engine is not None:
+            await engine.dispose()
 
 
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application.
 
-    Routers are mounted explicitly here so the application's dependency
-    graph stays auditable.
+    Routers and exception handlers are mounted explicitly here so the
+    application's dependency graph stays auditable.
     """
     application = FastAPI(
         title="Usher Library API",
         version="0.1.0",
+        lifespan=_lifespan,
     )
+    register_error_handlers(application)
     application.include_router(health_router)
+    application.include_router(books_router)
     return application
 
 

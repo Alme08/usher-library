@@ -12,9 +12,19 @@ secrets remain in the local `.env` file which is git-ignored.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_content_dir() -> str:
+    """Resolve the default content directory for both container and host layouts."""
+    backend_root = Path(__file__).resolve().parents[2]
+    container_path = backend_root / "content"
+    if container_path.is_dir():
+        return str(container_path)
+    return str(backend_root.parent / "content")
 
 
 class Settings(BaseSettings):
@@ -61,6 +71,10 @@ class Settings(BaseSettings):
     startup_initial_delay: float = Field(default=0.5, gt=0.0)
     startup_max_delay: float = Field(default=5.0, gt=0.0)
     startup_backoff_factor: float = Field(default=2.0, gt=1.0)
+
+    # --- Canonical book content & public read cache ---
+    content_dir: str = Field(default_factory=_default_content_dir)
+    book_cache_ttl_seconds: int = Field(default=300, ge=1)
 
     model_config = SettingsConfigDict(
         env_file=".env",

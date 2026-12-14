@@ -11,7 +11,7 @@ frontend/          aplicación React + TypeScript
 backend/           API FastAPI, dominio y migraciones Alembic
 infra/             activos de contenedores (Keycloak)
 scripts/           verificación local (verify.sh)
-content/           contenido fuente del libro (futura)
+content/           contenido fuente del libro
 docs/
 ├── product/       visión y glosario
 ├── architecture/  arquitectura (leer solo el doc relevante a la tarea)
