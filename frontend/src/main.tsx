@@ -1,18 +1,23 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import App from "./App.tsx";
-import "./index.css";
+import "@fontsource/eb-garamond/latin-400.css";
+import "@fontsource/eb-garamond/latin-400-italic.css";
+import "@fontsource/eb-garamond/latin-500.css";
+import "@fontsource/eb-garamond/latin-600.css";
+import "@fontsource/eb-garamond/latin-ext-400.css";
+import "@fontsource/eb-garamond/latin-ext-400-italic.css";
+import "./styles/tokens.css";
+import "./styles/reader.css";
 
-const container = document.getElementById("root");
-if (container === null) {
-  // The HTML template always renders the root element; this guard is
-  // here to surface a clear error if a future change breaks that
-  // invariant instead of crashing inside React.
-  throw new Error("Root container #root not found in index.html");
+import App from "./App.tsx";
+
+const rootElement = document.getElementById("root");
+if (!rootElement) {
+  throw new Error("Root element #root not found in index.html");
 }
 
-createRoot(container).render(
+createRoot(rootElement).render(
   <StrictMode>
     <App />
   </StrictMode>,

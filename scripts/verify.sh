@@ -434,6 +434,33 @@ stack_check_book_api() {
     echo "GET /api/v1/books/.../chapters/1: status=200, canonical text and ETag verified"
 }
 
+stack_check_frontend_proxy() {
+    # Verify frontend serves the SPA on deep links and proxies `/api/v1/books`
+    # to the backend container over the isolated Compose network.
+    local spa_url="http://localhost:${FRONTEND_PORT}/books/the-fall-of-the-house-of-usher"
+    local proxy_url="http://localhost:${FRONTEND_PORT}/api/v1/books"
+    local spa_body proxy_body
+
+    spa_body="$(curl -fsS "${spa_url}")" || {
+        echo "ERROR: GET ${spa_url} did not respond with 200" >&2
+        return 1
+    }
+    if ! printf '%s' "${spa_body}" | grep -q "Usher Library"; then
+        echo "ERROR: GET ${spa_url} did not serve the Usher Library SPA shell" >&2
+        return 1
+    fi
+
+    proxy_body="$(curl -fsS "${proxy_url}")" || {
+        echo "ERROR: GET ${proxy_url} did not proxy cleanly to backend" >&2
+        return 1
+    }
+    if ! printf '%s' "${proxy_body}" | grep -q "the-fall-of-the-house-of-usher"; then
+        echo "ERROR: GET ${proxy_url} did not return the published Usher book" >&2
+        return 1
+    fi
+    echo "GET frontend SPA + /api/v1/books proxy: status=200 verified"
+}
+
 stack_check_realm_import() {
     # Confirm Keycloak imported 'usher-library' without deserialization
     # errors (e.g. unrecognized fields from newer Keycloak versions).
@@ -530,6 +557,10 @@ run_section_stack() {
         stack_teardown
         return 1
     fi
+    if ! stack_check_frontend_proxy; then
+        stack_teardown
+        return 1
+    fi
     if ! stack_check_realm_import; then
         stack_teardown
         return 1
@@ -548,6 +579,10 @@ run_section_stack() {
         return 1
     fi
     if ! stack_check_book_api; then
+        stack_teardown
+        return 1
+    fi
+    if ! stack_check_frontend_proxy; then
         stack_teardown
         return 1
     fi

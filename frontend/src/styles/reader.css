@@ -1,0 +1,673 @@
+/* Literary layout and typography styles for Library, Book Mode, and Scroll Mode. */
+
+/* ---------- Shared buttons & status states ---------- */
+
+.editorial-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1.45rem;
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--surface-paper);
+  background-color: var(--accent-editorial);
+  border: 1px solid var(--accent-editorial);
+  border-radius: 2px;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.editorial-button:hover {
+  background-color: var(--accent-editorial-hover);
+  border-color: var(--accent-editorial-hover);
+}
+
+.ghost-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.85rem;
+  font-size: 0.98rem;
+  color: var(--ink-on-desk);
+  background: transparent;
+  border: 1px solid var(--rule-desk);
+  border-radius: 2px;
+  text-decoration: none;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.ghost-control:hover:not(:disabled) {
+  border-color: var(--rule-desk-strong);
+  background-color: var(--rule-desk-hover);
+}
+
+.ghost-control:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.ghost-control:focus-visible {
+  outline: var(--focus-ring-desk);
+}
+
+.ghost-control--paper {
+  color: var(--ink-primary);
+  border-color: var(--rule-paper);
+}
+
+.ghost-control--paper:hover:not(:disabled) {
+  border-color: var(--rule-paper-strong);
+  background-color: var(--rule-paper-hover);
+}
+
+.ghost-control--paper:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.status-panel {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem;
+  background-color: var(--surface-desk);
+  color: var(--ink-on-desk);
+}
+
+.status-sheet {
+  width: 100%;
+  max-width: 30rem;
+  padding: 2.75rem 2.25rem;
+  background-color: var(--surface-paper);
+  color: var(--ink-primary);
+  border: 1px solid var(--surface-paper-edge);
+  box-shadow: var(--shadow-book);
+  text-align: center;
+}
+
+.status-sheet h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.9rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.status-sheet p {
+  margin: 0 0 1.6rem;
+  font-size: 1.1rem;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+}
+
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+/* ---------- Library cover view (/) ---------- */
+
+.library-room {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 50% 20%, var(--desk-glow), transparent 58%),
+    var(--surface-desk);
+  color: var(--ink-on-desk);
+}
+
+.library-room ::selection,
+.book-topbar ::selection,
+.book-bottombar ::selection {
+  background-color: var(--selection-bg-desk);
+  color: var(--ink-on-desk);
+}
+
+.library-header {
+  width: 100%;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 2rem 1.75rem 1rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--rule-desk);
+}
+
+.library-wordmark {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink-on-desk);
+}
+
+.library-tagline {
+  margin: 0;
+  font-size: 1rem;
+  font-style: italic;
+  color: var(--ink-on-desk-muted);
+}
+
+.library-main {
+  flex: 1;
+  width: 100%;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 3rem 1.75rem 4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.volume-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.5rem;
+}
+
+.volume-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 34rem;
+  padding: 3.25rem 2.75rem 2.85rem;
+  background-color: var(--surface-paper);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-book);
+  text-align: center;
+}
+
+.volume-frame {
+  padding: 2.5rem 2rem;
+  border: 1px solid var(--rule-paper);
+  outline: 1px solid var(--rule-paper);
+  outline-offset: -7px;
+}
+
+.volume-author {
+  margin: 0 0 1.2rem;
+  font-size: 1.15rem;
+  font-style: italic;
+  color: var(--ink-secondary);
+}
+
+.volume-title {
+  margin: 0 0 1.5rem;
+  font-size: clamp(2rem, 4.2vw, 2.75rem);
+  font-weight: 500;
+  line-height: 1.14;
+  letter-spacing: -0.01em;
+  color: var(--ink-primary);
+}
+
+.volume-rule {
+  width: 4.5rem;
+  height: 1px;
+  margin: 0 auto 1.5rem;
+  background-color: var(--rule-paper);
+  border: 0;
+}
+
+.volume-provenance {
+  margin: 0 0 2rem;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.volume-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.85rem;
+}
+
+/* ---------- Canonical paragraph presentation (1:1 textContent) ---------- */
+
+.reader-paragraph {
+  margin: 0 0 1.05em;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--ink-primary);
+  overflow-wrap: break-word;
+  scroll-margin-top: 5rem;
+}
+
+.reader-paragraph--prose {
+  text-align: left;
+  hyphens: auto;
+}
+
+.reader-paragraph--prose + .reader-paragraph--prose {
+  text-indent: 1.65em;
+}
+
+.reader-paragraph--continued {
+  text-indent: 0 !important;
+}
+
+.reader-paragraph--epigraph {
+  margin: 0.25rem auto 2rem;
+  max-width: 28rem;
+  font-style: italic;
+  font-size: 1.12rem;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  white-space: pre-line;
+  padding-left: 1.25rem;
+  border-left: 2px solid var(--rule-paper);
+}
+
+.reader-paragraph--verse {
+  margin: 1.35rem 0 1.35rem 1.75rem;
+  font-size: 1.12rem;
+  line-height: 1.62;
+  white-space: pre-line;
+  color: var(--ink-primary);
+}
+
+.reader-paragraph--footnote {
+  margin-top: 2rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--rule-paper);
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.chapter-opening {
+  margin: 0 0 2rem;
+  text-align: center;
+}
+
+.chapter-opening-title {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.65rem, 2.5vw, 2.15rem);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ink-primary);
+}
+
+.chapter-opening-author {
+  margin: 0;
+  font-size: 1.08rem;
+  font-style: italic;
+  color: var(--ink-secondary);
+}
+
+/* ---------- Desktop Book Mode ---------- */
+
+.book-stage {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background:
+    radial-gradient(circle at 50% 45%, var(--desk-glow), transparent 64%),
+    var(--surface-desk);
+  color: var(--ink-on-desk);
+}
+
+.book-topbar {
+  width: 100%;
+  max-width: 92rem;
+  margin: 0 auto;
+  padding: 0.8rem 2rem 0.55rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.book-topbar-meta {
+  font-size: 1rem;
+  font-style: italic;
+  color: var(--ink-on-desk-muted);
+  text-align: center;
+}
+
+.book-spread-wrap {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0.25rem 2rem 0.45rem;
+}
+
+.book-spread {
+  width: 100%;
+  max-width: 88rem;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background-color: var(--surface-paper);
+  box-shadow: var(--shadow-book);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.book-page {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--surface-paper);
+  color: var(--ink-primary);
+}
+
+.book-page--verso {
+  /* Outer margin on the left reserved for future marginalia. */
+  grid-template-columns: minmax(4.5rem, 18%) 1fr;
+  background-image: linear-gradient(
+    to left,
+    var(--gutter-verso-edge) 0%,
+    var(--gutter-verso-mid) 3.5%,
+    transparent 9%
+  );
+  border-right: 1px solid var(--rule-paper);
+}
+
+.book-page--recto {
+  /* Outer margin on the right reserved for future marginalia. */
+  grid-template-columns: 1fr minmax(4.5rem, 18%);
+  background-image: linear-gradient(
+    to right,
+    var(--gutter-recto-edge) 0%,
+    var(--gutter-recto-mid) 3.5%,
+    transparent 9%
+  );
+}
+
+.book-margin {
+  grid-row: 1 / -1;
+}
+
+.book-page--verso .book-margin {
+  grid-column: 1;
+  border-right: 1px dashed var(--rule-margin-guide);
+}
+
+.book-page--recto .book-margin {
+  grid-column: 2;
+  border-left: 1px dashed var(--rule-margin-guide);
+}
+
+.book-page-column {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 1.55rem 2.5rem 1.35rem;
+}
+
+.book-page--verso .book-page-column {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  padding-left: 2rem;
+  padding-right: 2.75rem;
+}
+
+.book-page--recto .book-page-column {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  padding-left: 2.75rem;
+  padding-right: 2rem;
+}
+
+.book-running-head {
+  flex: 0 0 auto;
+  margin: 0 0 1.2rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--rule-paper);
+  font-size: 0.92rem;
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.book-page--recto .book-running-head {
+  text-align: right;
+}
+
+.book-page-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.book-measure-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 1.14rem;
+  line-height: 1.66;
+}
+
+.book-page-body .reader-paragraph {
+  font-size: 1.14rem;
+  line-height: 1.66;
+}
+
+.book-page-body .reader-paragraph--verse {
+  margin: 1rem 0 1rem 1.15rem;
+  font-size: 1.06rem;
+  line-height: 1.6;
+}
+
+.book-page-folio {
+  flex: 0 0 auto;
+  margin-top: 0.9rem;
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+  font-variant-numeric: oldstyle-nums;
+}
+
+.book-page--recto .book-page-folio {
+  text-align: right;
+}
+
+.book-endleaf {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--ink-secondary);
+  padding: 2rem 1rem;
+}
+
+.book-endleaf-fin {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+  font-style: italic;
+}
+
+.book-endleaf-colophon {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  max-width: 22rem;
+  color: var(--ink-muted);
+}
+
+.book-bottombar {
+  width: 100%;
+  max-width: 88rem;
+  margin: 0 auto;
+  padding: 0.5rem 2rem 0.9rem;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1rem;
+}
+
+.book-nav-prev {
+  justify-self: start;
+}
+
+.book-nav-next {
+  justify-self: end;
+}
+
+.book-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.book-progress-label {
+  font-size: 0.95rem;
+  color: var(--ink-on-desk-muted);
+  font-variant-numeric: oldstyle-nums;
+}
+
+.book-progress-track {
+  width: 12rem;
+  height: 2px;
+  background-color: var(--rule-desk);
+  overflow: hidden;
+}
+
+.book-progress-fill {
+  height: 100%;
+  background-color: var(--accent-on-desk);
+  transition: width 160ms ease;
+}
+
+/* ---------- Scroll Mode (mobile default & desktop alternative) ---------- */
+
+.scroll-stage {
+  min-height: 100vh;
+  background-color: var(--surface-paper);
+  color: var(--ink-primary);
+}
+
+.scroll-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: var(--surface-paper-sticky);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--rule-paper);
+}
+
+.scroll-topbar-inner {
+  width: 100%;
+  max-width: 54rem;
+  margin: 0 auto;
+  padding: 0.85rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.scroll-topbar-title {
+  margin: 0;
+  font-size: 1rem;
+  font-style: italic;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scroll-article {
+  width: 100%;
+  max-width: var(--measure-reading);
+  margin: 0 auto;
+  padding: 3rem 1.5rem 5rem;
+}
+
+.scroll-colophon {
+  margin-top: 3.5rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--rule-paper);
+  text-align: center;
+  color: var(--ink-secondary);
+}
+
+.scroll-colophon p {
+  margin: 0 0 1.25rem;
+  font-size: 0.98rem;
+  line-height: 1.6;
+}
+
+.scroll-colophon a {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--rule-paper-strong);
+}
+
+.scroll-colophon a:hover {
+  color: var(--accent-editorial);
+  text-decoration-color: var(--accent-editorial);
+}
+
+.scroll-colophon-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  .ghost-control,
+  .editorial-button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  .library-header {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1.5rem 1.25rem 1rem;
+  }
+
+  .library-main {
+    padding: 2rem 1.15rem 3rem;
+  }
+
+  .volume-sheet {
+    padding: 1.85rem 1.35rem;
+  }
+
+  .volume-frame {
+    padding: 1.75rem 1.25rem;
+  }
+
+  .scroll-article {
+    padding: 2rem 1.15rem 4rem;
+  }
+
+  .reader-paragraph {
+    font-size: 1.14rem;
+    line-height: 1.68;
+  }
+
+  .reader-paragraph--verse {
+    margin-left: 0.85rem;
+  }
+}

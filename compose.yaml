@@ -171,6 +171,9 @@ services:
       # the host. The values mirror `frontend/vite.config.ts`.
       HOST: 0.0.0.0
       PORT: 5173
+      # Route `/api` requests from Vite to the backend container over
+      # the internal Compose network so browser requests stay same-origin.
+      API_PROXY_TARGET: http://backend:${BACKEND_PORT:-8000}
     ports:
       - "${FRONTEND_PORT:-5173}:5173"
     networks:
