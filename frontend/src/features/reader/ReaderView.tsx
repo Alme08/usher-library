@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX, MouseEvent } from "react";
 
 import { appInfo } from "../../appInfo.ts";
+import type { AuthState } from "../auth/useAuth.ts";
 import { BooksApiError, booksApi } from "../../lib/api/books.ts";
 import type { BookDetail, ChapterDetail } from "../../lib/api/books.ts";
 import { buildLibraryPath } from "../../lib/routing.ts";
@@ -25,6 +26,7 @@ import type { ReadingMode } from "./readingPosition.ts";
 
 interface ReaderViewProps {
   readonly slug: string;
+  readonly auth: AuthState;
   readonly onNavigate: (path: string) => void;
 }
 
@@ -47,7 +49,7 @@ function readIsDesktop(): boolean {
   return window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
 }
 
-export function ReaderView({ slug, onNavigate }: ReaderViewProps): JSX.Element {
+export function ReaderView({ slug, auth, onNavigate }: ReaderViewProps): JSX.Element {
   const [state, setState] = useState<ReaderLoadState>({ kind: "loading" });
   const [retryToken, setRetryToken] = useState(0);
   const [isDesktop, setIsDesktop] = useState<boolean>(readIsDesktop);
@@ -287,6 +289,7 @@ export function ReaderView({ slug, onNavigate }: ReaderViewProps): JSX.Element {
         spreads={spreads}
         totalPages={pages.length}
         spreadIndex={activeSpreadIndex}
+        auth={auth}
         onSpreadChange={handleSpreadChange}
         onMetricsChange={setPageMetrics}
         onSwitchToScroll={() => handleModeChange("scroll")}
@@ -302,6 +305,7 @@ export function ReaderView({ slug, onNavigate }: ReaderViewProps): JSX.Element {
       chapter={state.chapter}
       initialParagraphId={anchorParagraphId}
       canUseBookMode={isDesktop}
+      auth={auth}
       onVisibleParagraphChange={handleScrollParagraphChange}
       onSwitchToBook={() => handleModeChange("book")}
       onNavigate={onNavigate}

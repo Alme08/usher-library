@@ -76,6 +76,20 @@ class Settings(BaseSettings):
     content_dir: str = Field(default_factory=_default_content_dir)
     book_cache_ttl_seconds: int = Field(default=300, ge=1)
 
+    # --- Authentication (Keycloak OIDC) & server-side sessions ---
+    app_origin: str = Field(default="http://localhost:5173")
+    keycloak_realm: str = Field(default="usher-library")
+    keycloak_public_url: str = Field(default="http://localhost:8080")
+    keycloak_internal_url: str = Field(default="http://keycloak:8080")
+    keycloak_client_id: str = Field(default="usher-library-backend")
+    keycloak_client_secret: str = Field(default="change_me_in_local_env")
+    session_cookie_name: str = Field(default="usher_session")
+    session_cookie_secure: bool = Field(default=True)
+    session_idle_timeout_seconds: int = Field(default=1800, ge=60)
+    session_absolute_timeout_seconds: int = Field(default=604800, ge=60)
+    oidc_login_state_ttl_seconds: int = Field(default=300, ge=30)
+    oidc_timeout_seconds: float = Field(default=5.0, gt=0.0)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

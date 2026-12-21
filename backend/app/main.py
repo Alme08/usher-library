@@ -1,9 +1,10 @@
 """FastAPI application factory.
 
 The factory pattern lets tests instantiate an isolated application
-with dependency overrides (see `tests/test_health_api.py` and
-`tests/test_books_api.py`). Production entry points call `create_app()`
-to obtain the configured instance and `uvicorn` runs it.
+with dependency overrides (see `tests/test_health_api.py`,
+`tests/test_books_api.py`, and `tests/test_auth_api.py`). Production
+entry points call `create_app()` to obtain the configured instance
+and `uvicorn` runs it.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.auth import router as auth_router
 from app.api.books import router as books_router
 from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
@@ -20,10 +22,16 @@ from app.api.health import router as health_router
 
 @asynccontextmanager
 async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Dispose lazily created database and cache clients on shutdown."""
+    """Dispose lazily created database, cache, session, and OIDC clients on shutdown."""
     try:
         yield
     finally:
+        oidc_client = getattr(application.state, "oidc_client", None)
+        if oidc_client is not None:
+            await oidc_client.close()
+        session_store = getattr(application.state, "session_store", None)
+        if session_store is not None:
+            await session_store.close()
         cache = getattr(application.state, "book_cache", None)
         if cache is not None:
             await cache.close()
@@ -46,6 +54,7 @@ def create_app() -> FastAPI:
     register_error_handlers(application)
     application.include_router(health_router)
     application.include_router(books_router)
+    application.include_router(auth_router)
     return application
 
 

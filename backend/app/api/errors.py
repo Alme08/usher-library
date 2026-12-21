@@ -9,6 +9,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.application.auth_service import (
+    AccountSuspendedError,
+    AuthenticationFailedError,
+    AuthInfrastructureError,
+    CsrfValidationError,
+    ForbiddenError,
+    UnauthenticatedError,
+)
 from app.application.book_reading import (
     BookNotFoundError,
     ChapterNotFoundError,
@@ -89,6 +97,73 @@ def register_error_handlers(app: FastAPI) -> None:
             status.HTTP_503_SERVICE_UNAVAILABLE,
             code="service_unavailable",
             message="The reading service is temporarily unavailable.",
+        )
+
+    @app.exception_handler(AuthenticationFailedError)
+    async def handle_authentication_failed(
+        _request: Request,
+        _exc: AuthenticationFailedError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_401_UNAUTHORIZED,
+            code="authentication_failed",
+            message="Authentication could not be verified.",
+        )
+
+    @app.exception_handler(UnauthenticatedError)
+    async def handle_unauthenticated(
+        _request: Request,
+        _exc: UnauthenticatedError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_401_UNAUTHORIZED,
+            code="unauthenticated",
+            message="Authentication is required.",
+        )
+
+    @app.exception_handler(AccountSuspendedError)
+    async def handle_account_suspended(
+        _request: Request,
+        _exc: AccountSuspendedError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_403_FORBIDDEN,
+            code="account_suspended",
+            message="This account has been suspended.",
+        )
+
+    @app.exception_handler(ForbiddenError)
+    async def handle_forbidden(
+        _request: Request,
+        _exc: ForbiddenError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_403_FORBIDDEN,
+            code="forbidden",
+            message="You are not authorized to perform this action.",
+        )
+
+    @app.exception_handler(CsrfValidationError)
+    async def handle_csrf_failed(
+        _request: Request,
+        _exc: CsrfValidationError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_403_FORBIDDEN,
+            code="csrf_failed",
+            message="Cross-site request validation failed.",
+        )
+
+    @app.exception_handler(AuthInfrastructureError)
+    async def handle_auth_infrastructure_error(
+        _request: Request,
+        exc: AuthInfrastructureError,
+    ) -> JSONResponse:
+        logger.error("authentication dependency unavailable: %s", exc)
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="service_unavailable",
+            message="Authentication service is temporarily unavailable.",
         )
 
     @app.exception_handler(RequestValidationError)

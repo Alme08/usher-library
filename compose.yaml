@@ -80,6 +80,9 @@ services:
       # use the same realm name; otherwise Keycloak will silently skip
       # the import and create an empty realm.
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-usher-library}
+    ports:
+      # Exposed for browser OIDC redirects during local development.
+      - "${KEYCLOAK_PORT:-8080}:8080"
     volumes:
       # Read-only mount of the realm definition. Keeping it read-only
       # prevents container processes from mutating the source file.
@@ -130,6 +133,15 @@ services:
       STARTUP_TIMEOUT_SECONDS: ${STARTUP_TIMEOUT_SECONDS:-30.0}
       CONTENT_DIR: /app/content
       BOOK_CACHE_TTL_SECONDS: ${BOOK_CACHE_TTL_SECONDS:-300}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-usher-library}
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-usher-library-backend}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-change_me_in_local_env}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      SESSION_IDLE_TIMEOUT_SECONDS: ${SESSION_IDLE_TIMEOUT_SECONDS:-1800}
+      SESSION_ABSOLUTE_TIMEOUT_SECONDS: ${SESSION_ABSOLUTE_TIMEOUT_SECONDS:-604800}
     volumes:
       # Read-only mount of canonical literary source files so ingestion runs
       # offline without baking book assets into the backend image.

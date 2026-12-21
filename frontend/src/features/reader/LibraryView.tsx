@@ -2,12 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import type { JSX, MouseEvent } from "react";
 
 import { appInfo } from "../../appInfo.ts";
+import { AuthControls } from "../auth/AuthControls.tsx";
+import type { AuthState } from "../auth/useAuth.ts";
 import { BooksApiError, booksApi } from "../../lib/api/books.ts";
 import type { BookSummary } from "../../lib/api/books.ts";
-import { buildBookPath } from "../../lib/routing.ts";
+import { buildBookPath, buildLibraryPath } from "../../lib/routing.ts";
 import { loadReadingPosition } from "./readingPosition.ts";
 
 interface LibraryViewProps {
+  readonly auth: AuthState;
   readonly onNavigate: (path: string) => void;
 }
 
@@ -16,7 +19,7 @@ type LoadState =
   | { readonly kind: "ready"; readonly books: readonly BookSummary[] }
   | { readonly kind: "error"; readonly message: string };
 
-export function LibraryView({ onNavigate }: LibraryViewProps): JSX.Element {
+export function LibraryView({ auth, onNavigate }: LibraryViewProps): JSX.Element {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [retryToken, setRetryToken] = useState(0);
 
@@ -84,8 +87,11 @@ export function LibraryView({ onNavigate }: LibraryViewProps): JSX.Element {
         Skip to books
       </a>
       <header className="library-header">
-        <h1 className="library-wordmark">{appInfo.name}</h1>
-        <p className="library-tagline">{appInfo.tagline}</p>
+        <div className="library-brand">
+          <h1 className="library-wordmark">{appInfo.name}</h1>
+          <p className="library-tagline">{appInfo.tagline}</p>
+        </div>
+        <AuthControls auth={auth} returnTo={buildLibraryPath()} surface="desk" />
       </header>
 
       <main id="library-content" className="library-main">

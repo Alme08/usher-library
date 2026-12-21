@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 import type { JSX, MouseEvent } from "react";
 
 import type { BookDetail, ChapterDetail } from "../../lib/api/books.ts";
-import { buildLibraryPath } from "../../lib/routing.ts";
+import { buildBookPath, buildLibraryPath } from "../../lib/routing.ts";
+import { AuthControls } from "../auth/AuthControls.tsx";
+import type { AuthState } from "../auth/useAuth.ts";
 import { ParagraphBlock } from "./ParagraphBlock.tsx";
 
 interface ScrollReaderProps {
@@ -10,6 +12,7 @@ interface ScrollReaderProps {
   readonly chapter: ChapterDetail;
   readonly initialParagraphId: string | null;
   readonly canUseBookMode: boolean;
+  readonly auth: AuthState;
   readonly onVisibleParagraphChange: (paragraphId: string) => void;
   readonly onSwitchToBook: () => void;
   readonly onNavigate: (path: string) => void;
@@ -20,6 +23,7 @@ export function ScrollReader({
   chapter,
   initialParagraphId,
   canUseBookMode,
+  auth,
   onVisibleParagraphChange,
   onSwitchToBook,
   onNavigate,
@@ -125,17 +129,22 @@ export function ScrollReader({
             Library
           </a>
           <p className="scroll-topbar-title">{book.title}</p>
-          {canUseBookMode ? (
-            <button
-              type="button"
-              className="ghost-control ghost-control--paper"
-              onClick={onSwitchToBook}
-            >
-              Book mode
-            </button>
-          ) : (
-            <span aria-hidden="true" />
-          )}
+          <div className="scroll-topbar-actions">
+            {canUseBookMode && (
+              <button
+                type="button"
+                className="ghost-control ghost-control--paper"
+                onClick={onSwitchToBook}
+              >
+                Book mode
+              </button>
+            )}
+            <AuthControls
+              auth={auth}
+              returnTo={buildBookPath(book.slug)}
+              surface="paper"
+            />
+          </div>
         </div>
       </header>
 

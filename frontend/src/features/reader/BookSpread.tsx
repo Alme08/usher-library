@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 import type { JSX, MouseEvent } from "react";
 
 import type { BookDetail, ChapterDetail } from "../../lib/api/books.ts";
-import { buildLibraryPath } from "../../lib/routing.ts";
+import { buildBookPath, buildLibraryPath } from "../../lib/routing.ts";
+import { AuthControls } from "../auth/AuthControls.tsx";
+import type { AuthState } from "../auth/useAuth.ts";
 import { ParagraphBlock } from "./ParagraphBlock.tsx";
 import type { BookSpreadPages, PaginationOptions } from "./pagination.ts";
 
@@ -12,6 +14,7 @@ interface BookSpreadProps {
   readonly spreads: readonly BookSpreadPages[];
   readonly totalPages: number;
   readonly spreadIndex: number;
+  readonly auth: AuthState;
   readonly onSpreadChange: (nextIndex: number) => void;
   readonly onMetricsChange: (metrics: Required<PaginationOptions>) => void;
   readonly onSwitchToScroll: () => void;
@@ -27,6 +30,7 @@ export function BookSpread({
   spreads,
   totalPages,
   spreadIndex,
+  auth,
   onSpreadChange,
   onMetricsChange,
   onSwitchToScroll,
@@ -171,19 +175,26 @@ export function BookSpread({
       <header className="book-topbar">
         <a
           href={buildLibraryPath()}
-          className="ghost-control"
+          className="ghost-control book-topbar-start"
           onClick={handleBackToLibrary}
         >
           Library
         </a>
         <span className="book-topbar-meta">{book.title}</span>
-        <button
-          type="button"
-          className="ghost-control"
-          onClick={onSwitchToScroll}
-        >
-          Scroll mode
-        </button>
+        <div className="book-topbar-actions">
+          <button
+            type="button"
+            className="ghost-control"
+            onClick={onSwitchToScroll}
+          >
+            Scroll mode
+          </button>
+          <AuthControls
+            auth={auth}
+            returnTo={buildBookPath(book.slug)}
+            surface="desk"
+          />
+        </div>
       </header>
 
       <main id="reader-content" className="book-spread-wrap">

@@ -22,7 +22,7 @@
   "ssoSessionMaxLifespan": 604800,
   "accessCodeLifespan": 60,
   "accessCodeLifespanUserAction": 300,
-  "registrationAllowed": false,
+  "registrationAllowed": true,
   "rememberMe": false,
   "clients": [
     {
@@ -34,19 +34,24 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
       "publicClient": false,
+      "secret": "change_me_in_local_env",
       "frontchannelLogout": true,
       "protocol": "openid-connect",
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "",
+        "post.logout.redirect.uris": "http://localhost:5173/##http://127.0.0.1:5173/",
         "use.jwks.url": "true",
         "client.secret.rotation.period": "604800"
       },
       "redirectUris": [
+        "http://localhost:5173/auth/callback",
+        "http://127.0.0.1:5173/auth/callback",
         "http://localhost:8000/auth/callback",
         "http://127.0.0.1:8000/auth/callback"
       ],
       "webOrigins": [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
         "http://localhost:8000",
         "http://127.0.0.1:8000"
       ],
@@ -56,9 +61,6 @@
       "alwaysDisplayInConsole": false
     }
   ],
-  "clientScopes": [],
-  "defaultDefaultClientScopes": [],
-  "defaultOptionalClientScopes": [],
   "browserSecurityHeaders": {
     "contentSecurityPolicyReportOnly": false,
     "strictTransportSecurity": "max-age=31536000; includeSubDomains",

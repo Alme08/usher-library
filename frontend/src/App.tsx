@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { JSX, MouseEvent } from "react";
 
 import { appInfo } from "./appInfo.ts";
+import { useAuth } from "./features/auth/useAuth.ts";
 import { LibraryView } from "./features/reader/LibraryView.tsx";
 import { ReaderView } from "./features/reader/ReaderView.tsx";
 import { buildLibraryPath, parseRoute } from "./lib/routing.ts";
@@ -12,6 +13,7 @@ import { buildLibraryPath, parseRoute } from "./lib/routing.ts";
  */
 export default function App(): JSX.Element {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
+  const auth = useAuth();
 
   useEffect(() => {
     const handlePopState = (): void => {
@@ -38,11 +40,11 @@ export default function App(): JSX.Element {
   }, [route.kind]);
 
   if (route.kind === "library") {
-    return <LibraryView onNavigate={navigate} />;
+    return <LibraryView auth={auth} onNavigate={navigate} />;
   }
 
   if (route.kind === "book") {
-    return <ReaderView slug={route.slug} onNavigate={navigate} />;
+    return <ReaderView slug={route.slug} auth={auth} onNavigate={navigate} />;
   }
 
   function handleReturnHome(event: MouseEvent<HTMLAnchorElement>): void {

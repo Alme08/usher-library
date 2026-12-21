@@ -36,13 +36,15 @@ STACK_PROJECT="usher-verify"
 STACK_PORT_HOLDER="usher-verify-port-holder"
 VERIFY_TMP_DIR="${REPO_ROOT}/.verify-stack"
 VERIFY_COMPOSE_FILE="${VERIFY_TMP_DIR}/docker-compose.yml"
-# Backend and frontend host ports for the verification project. Distinct
-# from the development defaults (``8000`` / ``5173``) so the recorrido
-# can run with the dev stack already up.
+# Backend, frontend, and Keycloak host ports for the verification project.
+# Distinct from development defaults (``8000`` / ``5173`` / ``8080``) so the
+# verification stack can run alongside the dev stack without port collisions.
 STACK_BACKEND_PORT="${STACK_BACKEND_PORT:-18000}"
 STACK_FRONTEND_PORT="${STACK_FRONTEND_PORT:-15173}"
+STACK_KEYCLOAK_PORT="${STACK_KEYCLOAK_PORT:-18080}"
 export BACKEND_PORT="${STACK_BACKEND_PORT}"
 export FRONTEND_PORT="${STACK_FRONTEND_PORT}"
+export KEYCLOAK_PORT="${STACK_KEYCLOAK_PORT}"
 
 # Track overall success so the caller sees the union of every section.
 FAIL_COUNT=0
@@ -283,6 +285,9 @@ stack_prepare_compose() {
         -e '/^    container_name:[[:space:]]/d' \
         -e 's|"${BACKEND_PORT:-8000}:${BACKEND_PORT:-8000}"|"${BACKEND_PORT:-18000}:${BACKEND_PORT:-18000}"|' \
         -e 's|"${FRONTEND_PORT:-5173}:5173"|"${FRONTEND_PORT:-15173}:5173"|' \
+        -e 's|"${KEYCLOAK_PORT:-8080}:8080"|"${KEYCLOAK_PORT:-18080}:8080"|' \
+        -e "s|APP_ORIGIN:.*|APP_ORIGIN: http://localhost:${STACK_FRONTEND_PORT}|" \
+        -e "s|KEYCLOAK_PUBLIC_URL:.*|KEYCLOAK_PUBLIC_URL: http://localhost:${STACK_KEYCLOAK_PORT}|" \
         -e "s|context: \\./backend|context: ${REPO_ROOT}/backend|" \
         -e "s|context: \\./frontend|context: ${REPO_ROOT}/frontend|" \
         -e "s|\\./infra/keycloak/realm-export\\.json|${REPO_ROOT}/infra/keycloak/realm-export.json|" \
@@ -483,6 +488,69 @@ stack_check_realm_import() {
     echo "Keycloak realm 'usher-library' imported cleanly"
 }
 
+stack_check_auth() {
+    # Verify OIDC auth surface on backend, Vite `/auth` proxy, and Keycloak discovery.
+    local me_code me_proxy_code login_headers discovery_body
+
+    me_code="$(curl -sS -o "${VERIFY_TMP_DIR}/auth-me.json" -w '%{http_code}' \
+        "http://localhost:${BACKEND_PORT}/auth/me")" || {
+        echo "ERROR: GET /auth/me failed on backend port ${BACKEND_PORT}" >&2
+        return 1
+    }
+    if [ "${me_code}" != "401" ] || ! grep -q '"unauthenticated"' "${VERIFY_TMP_DIR}/auth-me.json"; then
+        echo "ERROR: GET /auth/me expected 401 unauthenticated, got ${me_code}" >&2
+        return 1
+    fi
+
+    me_proxy_code="$(curl -sS -o "${VERIFY_TMP_DIR}/auth-me-proxy.json" -w '%{http_code}' \
+        "http://localhost:${FRONTEND_PORT}/auth/me")" || {
+        echo "ERROR: GET /auth/me failed via frontend proxy port ${FRONTEND_PORT}" >&2
+        return 1
+    }
+    if [ "${me_proxy_code}" != "401" ] || ! grep -q '"unauthenticated"' "${VERIFY_TMP_DIR}/auth-me-proxy.json"; then
+        echo "ERROR: proxied GET /auth/me expected 401 unauthenticated, got ${me_proxy_code}" >&2
+        return 1
+    fi
+
+    login_headers="${VERIFY_TMP_DIR}/auth-login-headers.txt"
+    local login_code
+    login_code="$(curl -sS -D "${login_headers}" -o /dev/null -w '%{http_code}' \
+        "http://localhost:${FRONTEND_PORT}/auth/login")" || {
+        echo "ERROR: GET /auth/login failed via frontend proxy port ${FRONTEND_PORT}" >&2
+        return 1
+    }
+    if [ "${login_code}" != "302" ]; then
+        echo "ERROR: GET /auth/login expected 302 redirect, got ${login_code}" >&2
+        return 1
+    fi
+    if ! grep -qi "^location: http://localhost:${KEYCLOAK_PORT}/realms/usher-library/protocol/openid-connect/auth" "${login_headers}"; then
+        echo "ERROR: GET /auth/login did not redirect to Keycloak realm auth endpoint" >&2
+        cat "${login_headers}" >&2
+        return 1
+    fi
+    if ! grep -qi "code_challenge_method=S256" "${login_headers}"; then
+        echo "ERROR: GET /auth/login redirect is missing PKCE S256 challenge" >&2
+        cat "${login_headers}" >&2
+        return 1
+    fi
+
+    discovery_body="$(curl -fsS \
+        "http://localhost:${KEYCLOAK_PORT}/realms/usher-library/.well-known/openid-configuration")" || {
+        echo "ERROR: Keycloak OIDC discovery endpoint unreachable on port ${KEYCLOAK_PORT}" >&2
+        return 1
+    }
+    if ! printf '%s' "${discovery_body}" | grep -q '"jwks_uri"'; then
+        echo "ERROR: Keycloak OIDC discovery payload missing jwks_uri" >&2
+        return 1
+    fi
+    if ! printf '%s' "${discovery_body}" | grep -q '"profile"' \
+        || ! printf '%s' "${discovery_body}" | grep -q '"email"'; then
+        echo "ERROR: Keycloak OIDC discovery missing standard profile/email scopes" >&2
+        return 1
+    fi
+    echo "Auth endpoints (/auth/me=401, /auth/login=302 PKCE S256, Keycloak discovery) verified"
+}
+
 stack_check_port_conflict() {
     # Occupy the verification backend port (18000) using the verification
     # backend image so no extra image is pulled; Compose must fail and
@@ -565,6 +633,10 @@ run_section_stack() {
         stack_teardown
         return 1
     fi
+    if ! stack_check_auth; then
+        stack_teardown
+        return 1
+    fi
 
     # Tear down between the first start and the clean-slate restart check.
     stack_teardown
@@ -583,6 +655,10 @@ run_section_stack() {
         return 1
     fi
     if ! stack_check_frontend_proxy; then
+        stack_teardown
+        return 1
+    fi
+    if ! stack_check_auth; then
         stack_teardown
         return 1
     fi
