@@ -9,6 +9,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.application.annotation_service import (
+    AnnotationAlreadyExistsError,
+    AnnotationInfrastructureError,
+    AnnotationNotFoundError,
+    ParagraphNotFoundError,
+)
 from app.application.auth_service import (
     AccountSuspendedError,
     AuthenticationFailedError,
@@ -28,6 +34,7 @@ from app.application.reader_profile_service import (
     UsernameTakenError,
     UserNotFoundError,
 )
+from app.domain.annotations import AnnotationValidationError
 from app.domain.reader_profile import ProfileValidationError
 
 logger = logging.getLogger("app.api.errors")
@@ -227,6 +234,62 @@ def register_error_handlers(app: FastAPI) -> None:
             status.HTTP_503_SERVICE_UNAVAILABLE,
             code="service_unavailable",
             message="Profile service is temporarily unavailable.",
+        )
+
+    @app.exception_handler(AnnotationValidationError)
+    async def handle_annotation_validation_error(
+        _request: Request,
+        exc: AnnotationValidationError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="validation_error",
+            message=str(exc),
+        )
+
+    @app.exception_handler(ParagraphNotFoundError)
+    async def handle_paragraph_not_found(
+        _request: Request,
+        _exc: ParagraphNotFoundError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_404_NOT_FOUND,
+            code="paragraph_not_found",
+            message="The referenced paragraph was not found.",
+        )
+
+    @app.exception_handler(AnnotationNotFoundError)
+    async def handle_annotation_not_found(
+        _request: Request,
+        _exc: AnnotationNotFoundError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_404_NOT_FOUND,
+            code="annotation_not_found",
+            message="The requested annotation was not found.",
+        )
+
+    @app.exception_handler(AnnotationAlreadyExistsError)
+    async def handle_annotation_already_exists(
+        _request: Request,
+        _exc: AnnotationAlreadyExistsError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_409_CONFLICT,
+            code="annotation_already_exists",
+            message="You already have an active annotation on this exact passage.",
+        )
+
+    @app.exception_handler(AnnotationInfrastructureError)
+    async def handle_annotation_infrastructure_error(
+        _request: Request,
+        exc: AnnotationInfrastructureError,
+    ) -> JSONResponse:
+        logger.error("annotation dependency unavailable: %s", exc)
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="service_unavailable",
+            message="Annotation service is temporarily unavailable.",
         )
 
     @app.exception_handler(RequestValidationError)

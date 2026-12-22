@@ -2,10 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX, MouseEvent } from "react";
 
 import { appInfo } from "../../appInfo.ts";
-import type { AuthState } from "../auth/useAuth.ts";
+import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import { BooksApiError, booksApi } from "../../lib/api/books.ts";
 import type { BookDetail, ChapterDetail } from "../../lib/api/books.ts";
-import { buildLibraryPath } from "../../lib/routing.ts";
+import { buildBookPath, buildLibraryPath } from "../../lib/routing.ts";
+import { AnnotationDrawer } from "../annotations/AnnotationDrawer.tsx";
+import { AnnotationToolbar } from "../annotations/AnnotationToolbar.tsx";
+import { useChapterAnnotations } from "../annotations/useChapterAnnotations.ts";
+import type { AuthState } from "../auth/useAuth.ts";
 import { BookSpread } from "./BookSpread.tsx";
 import { ScrollReader } from "./ScrollReader.tsx";
 import {
@@ -57,6 +61,10 @@ export function ReaderView({ slug, auth, onNavigate }: ReaderViewProps): JSX.Ele
   const [anchorParagraphId, setAnchorParagraphId] = useState<string | null>(null);
   const [anchorOffset, setAnchorOffset] = useState<number>(0);
   const scrollAnchorRef = useRef<string | null>(null);
+  const [drawerState, setDrawerState] = useState<{
+    readonly title: string;
+    readonly annotationIds: readonly string[];
+  } | null>(null);
   const [pageMetrics, setPageMetrics] = useState<Required<PaginationOptions>>({
     maxLinesPerPage: 16,
     charsPerLine: 48,
@@ -158,6 +166,36 @@ export function ReaderView({ slug, auth, onNavigate }: ReaderViewProps): JSX.Ele
 
   const activeBookVersionId = state.kind === "ready" ? state.chapter.book_version_id : null;
   const activeChapterNumber = state.kind === "ready" ? state.chapter.chapter_number : null;
+
+  const chapterAnnotations = useChapterAnnotations(
+    state.kind === "ready" ? state.book.slug : null,
+    activeChapterNumber,
+  );
+
+  const openDrawerByIds = useCallback((annotationIds: readonly string[], title: string) => {
+    if (annotationIds.length === 0) {
+      return;
+    }
+    setDrawerState({ title, annotationIds });
+  }, []);
+
+  const openDrawerWithItems = useCallback(
+    (items: readonly AnnotationItem[], title: string) => {
+      openDrawerByIds(
+        items.map((item) => item.id),
+        title,
+      );
+    },
+    [openDrawerByIds],
+  );
+
+  const drawerAnnotations = useMemo(() => {
+    if (!drawerState) {
+      return [];
+    }
+    const idSet = new Set(drawerState.annotationIds);
+    return chapterAnnotations.annotations.filter((item) => idSet.has(item.id));
+  }, [chapterAnnotations.annotations, drawerState]);
 
   const persistBookPosition = useCallback(
     (paragraphId: string, offset: number) => {
@@ -281,34 +319,64 @@ export function ReaderView({ slug, auth, onNavigate }: ReaderViewProps): JSX.Ele
     );
   }
 
-  if (effectiveMode === "book") {
-    return (
-      <BookSpread
-        book={state.book}
-        chapter={state.chapter}
-        spreads={spreads}
-        totalPages={pages.length}
-        spreadIndex={activeSpreadIndex}
-        auth={auth}
-        onSpreadChange={handleSpreadChange}
-        onMetricsChange={setPageMetrics}
-        onSwitchToScroll={() => handleModeChange("scroll")}
-        onNavigate={onNavigate}
-      />
-    );
-  }
+  const bookPath = buildBookPath(state.book.slug);
 
   return (
-    <ScrollReader
-      key={`${state.chapter.id}:scroll`}
-      book={state.book}
-      chapter={state.chapter}
-      initialParagraphId={anchorParagraphId}
-      canUseBookMode={isDesktop}
-      auth={auth}
-      onVisibleParagraphChange={handleScrollParagraphChange}
-      onSwitchToBook={() => handleModeChange("book")}
-      onNavigate={onNavigate}
-    />
+    <>
+      {effectiveMode === "book" ? (
+        <BookSpread
+          book={state.book}
+          chapter={state.chapter}
+          spreads={spreads}
+          totalPages={pages.length}
+          spreadIndex={activeSpreadIndex}
+          auth={auth}
+          annotationsByParagraph={chapterAnnotations.annotationsByParagraph}
+          showMarks={chapterAnnotations.showMarks}
+          onToggleShowMarks={chapterAnnotations.toggleShowMarks}
+          onSelectAnnotationIds={openDrawerByIds}
+          onOpenAnnotations={openDrawerWithItems}
+          onSpreadChange={handleSpreadChange}
+          onMetricsChange={setPageMetrics}
+          onSwitchToScroll={() => handleModeChange("scroll")}
+          onNavigate={onNavigate}
+        />
+      ) : (
+        <ScrollReader
+          key={`${state.chapter.id}:scroll`}
+          book={state.book}
+          chapter={state.chapter}
+          initialParagraphId={anchorParagraphId}
+          canUseBookMode={isDesktop}
+          auth={auth}
+          annotationsByParagraph={chapterAnnotations.annotationsByParagraph}
+          showMarks={chapterAnnotations.showMarks}
+          onToggleShowMarks={chapterAnnotations.toggleShowMarks}
+          onSelectAnnotationIds={openDrawerByIds}
+          onOpenAnnotations={openDrawerWithItems}
+          onVisibleParagraphChange={handleScrollParagraphChange}
+          onSwitchToBook={() => handleModeChange("book")}
+          onNavigate={onNavigate}
+        />
+      )}
+
+      <AnnotationToolbar
+        auth={auth}
+        returnTo={bookPath}
+        onCreateHighlight={chapterAnnotations.createHighlight}
+        onCreateNote={chapterAnnotations.createNote}
+      />
+
+      {drawerState && (
+        <AnnotationDrawer
+          title={drawerState.title}
+          annotations={drawerAnnotations}
+          auth={auth}
+          onClose={() => setDrawerState(null)}
+          onUpdateNote={chapterAnnotations.updateNote}
+          onDeleteAnnotation={chapterAnnotations.deleteAnnotation}
+        />
+      )}
+    </>
   );
 }

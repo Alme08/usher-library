@@ -976,10 +976,8 @@ class TestAlembicIniPath:
         cfg = Config(str(_ALEMBIC_INI))
         script = ScriptDirectory.from_config(cfg)
         revisions = list(script.walk_revisions())
-        # Initial schema ships 3 revisions (0001 / 0002 / 0003) ending at
-        # ``0003_users_styles_audit``.
-        assert len(revisions) == 3, (
-            f"expected 3 alembic revisions under script_location, got "
+        assert len(revisions) == 4, (
+            f"expected 4 alembic revisions under script_location, got "
             f"{len(revisions)}: {[r.revision for r in revisions]}"
         )
         head_ids = [
@@ -988,8 +986,8 @@ class TestAlembicIniPath:
             ) if p.stem != "__init__"
         ]
         assert head_ids, "no alembic revision files found beside alembic.ini"
-        assert "0003_users_styles_audit" in head_ids, (
-            f"expected 0003_users_styles_audit among revisions, got {head_ids}"
+        assert "0004_annotations_active_range" in head_ids, (
+            f"expected 0004_annotations_active_range among revisions, got {head_ids}"
         )
 
 

@@ -10,6 +10,7 @@
 ## Alembic / PostgreSQL
 - **Alembic offline (`sql=True`)**: usar `command.downgrade(cfg, "head:base", sql=True)` y `command.upgrade(cfg, "<rev>", sql=True)` (sin `:`, ya que `rev:rev` es no-op). Capturar SQL con `Config(file_=..., output_buffer=io.StringIO())` y usar `ScriptDirectory.from_config(cfg)`.
 - **Alembic en Docker**: el `Dockerfile` debe copiar `alembic.ini` y `alembic/` (no solo `app/`). Desde `app/core/startup.py`, la raíz del backend es `.parent.parent.parent`.
+- **Alembic `version_num`**: la columna `alembic_version.version_num` por defecto es `VARCHAR(32)`; mantener todos los `revision` IDs ≤ 32 caracteres.
 - **`asyncpg` y `pg_catalog`**: columnas `"char"` (`pg_constraint.contype`, `confdeltype`) llegan como `bytes`; comparar con `bytes(row["kind"]) == b"f"`.
 - **SQLAlchemy Core `Table` con PK UUID**: declarar `server_default=sa.text("gen_random_uuid()")` en las columnas `id` para evitar `SAWarning` (promovido a error por `filterwarnings = ["error"]`) al insertar sin UUID explícito en Python.
 

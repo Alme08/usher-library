@@ -1,25 +1,34 @@
-import type { JSX } from "react";
+import { Fragment } from "react";
+import type { JSX, MouseEvent } from "react";
 
+import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import type { Paragraph } from "../../lib/api/books.ts";
+import { buildTextSegments } from "../annotations/segments.ts";
 import { classifyParagraph } from "./paragraphFormat.ts";
 
 interface ParagraphBlockProps {
   readonly paragraph: Paragraph;
   readonly startOffset?: number;
   readonly endOffset?: number;
+  readonly annotations?: readonly AnnotationItem[];
+  readonly showMarks?: boolean;
+  readonly onSelectAnnotationIds?: (annotationIds: readonly string[], title: string) => void;
 }
 
 /**
- * Renders a canonical paragraph or UTF-16 slice in a single DOM node.
+ * Renders a canonical paragraph or UTF-16 slice in a single DOM paragraph node.
  *
- * The slice text is placed directly as the sole text child with its half-open
- * UTF-16 bounds exposed via data attributes so browser selections always map
- * 1:1 back to canonical paragraph offsets (`startOffset + localOffset`).
+ * When marks are visible, text is partitioned via a non-overlapping sweep-line
+ * so DOM ``textContent`` remains strictly 1:1 with canonical UTF-16 offsets
+ * (`startOffset + localOffset`) even across overlapping highlights and notes.
  */
 export function ParagraphBlock({
   paragraph,
   startOffset = 0,
   endOffset = paragraph.text.length,
+  annotations = [],
+  showMarks = true,
+  onSelectAnnotationIds,
 }: ParagraphBlockProps): JSX.Element {
   const role = classifyParagraph(paragraph);
   const isContinued = startOffset > 0;
@@ -32,6 +41,26 @@ export function ParagraphBlock({
     ? `reader-paragraph reader-paragraph--${role} reader-paragraph--continued`
     : `reader-paragraph reader-paragraph--${role}`;
 
+  const segments =
+    showMarks && annotations.length > 0
+      ? buildTextSegments(textSlice, startOffset, annotations)
+      : null;
+
+  function handleMarkClick(
+    event: MouseEvent<HTMLElement>,
+    annotationIds: readonly string[],
+    hasNote: boolean,
+  ): void {
+    // Ignore clicks that finish dragging a new text selection.
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) {
+      return;
+    }
+    event.stopPropagation();
+    const label = hasNote ? "Passage notes" : "Highlighted passage";
+    onSelectAnnotationIds?.(annotationIds, label);
+  }
+
   return (
     <p
       className={className}
@@ -40,7 +69,28 @@ export function ParagraphBlock({
       data-start-offset={startOffset}
       data-end-offset={endOffset}
     >
-      {textSlice}
+      {segments
+        ? segments.map((segment) => {
+            if (segment.densityLevel === 0) {
+              return <Fragment key={segment.startOffset}>{segment.text}</Fragment>;
+            }
+            return (
+              <mark
+                key={segment.startOffset}
+                className="passage-mark"
+                data-annotation-ids={segment.annotationIds.join(",")}
+                data-density={segment.densityLevel}
+                data-has-note={segment.hasNote ? "true" : undefined}
+                data-ink-mark={segment.primaryInkSlug ?? undefined}
+                onClick={(event) =>
+                  handleMarkClick(event, segment.annotationIds, segment.hasNote)
+                }
+              >
+                {segment.text}
+              </mark>
+            );
+          })
+        : textSlice}
     </p>
   );
 }

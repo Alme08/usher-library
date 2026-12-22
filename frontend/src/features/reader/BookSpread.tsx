@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { JSX, MouseEvent } from "react";
 
+import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import type { BookDetail, ChapterDetail } from "../../lib/api/books.ts";
 import { buildBookPath, buildLibraryPath } from "../../lib/routing.ts";
+import { MarginNotes } from "../annotations/MarginNotes.tsx";
 import { AuthControls } from "../auth/AuthControls.tsx";
 import type { AuthState } from "../auth/useAuth.ts";
 import { ParagraphBlock } from "./ParagraphBlock.tsx";
@@ -15,6 +17,11 @@ interface BookSpreadProps {
   readonly totalPages: number;
   readonly spreadIndex: number;
   readonly auth: AuthState;
+  readonly annotationsByParagraph: ReadonlyMap<string, readonly AnnotationItem[]>;
+  readonly showMarks: boolean;
+  readonly onToggleShowMarks: () => void;
+  readonly onSelectAnnotationIds: (annotationIds: readonly string[], title: string) => void;
+  readonly onOpenAnnotations: (annotations: readonly AnnotationItem[], title: string) => void;
   readonly onSpreadChange: (nextIndex: number) => void;
   readonly onMetricsChange: (metrics: Required<PaginationOptions>) => void;
   readonly onSwitchToScroll: () => void;
@@ -31,6 +38,11 @@ export function BookSpread({
   totalPages,
   spreadIndex,
   auth,
+  annotationsByParagraph,
+  showMarks,
+  onToggleShowMarks,
+  onSelectAnnotationIds,
+  onOpenAnnotations,
   onSpreadChange,
   onMetricsChange,
   onSwitchToScroll,
@@ -38,6 +50,8 @@ export function BookSpread({
 }: BookSpreadProps): JSX.Element {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const probeRef = useRef<HTMLSpanElement | null>(null);
+  const versoPageRef = useRef<HTMLElement | null>(null);
+  const rectoPageRef = useRef<HTMLElement | null>(null);
   const lastMetricsRef = useRef<Required<PaginationOptions> | null>(null);
 
   const safeIndex = Math.min(Math.max(spreadIndex, 0), Math.max(spreads.length - 1, 0));
@@ -185,6 +199,14 @@ export function BookSpread({
           <button
             type="button"
             className="ghost-control"
+            aria-pressed={!showMarks}
+            onClick={onToggleShowMarks}
+          >
+            {showMarks ? "Hide marks" : "Show marks"}
+          </button>
+          <button
+            type="button"
+            className="ghost-control"
             onClick={onSwitchToScroll}
           >
             Scroll mode
@@ -207,10 +229,19 @@ export function BookSpread({
           aria-label={`${book.title}, ${pageRangeLabel}`}
         >
           <section
+            ref={versoPageRef}
             className="book-page book-page--verso"
             aria-label={`Page ${spread.left.pageNumber}`}
           >
-            <aside className="book-margin" aria-hidden="true" />
+            <MarginNotes
+              pageRef={versoPageRef}
+              fragments={spread.left.fragments}
+              annotationsByParagraph={annotationsByParagraph}
+              currentUsername={auth.user?.username ?? null}
+              showMarks={showMarks}
+              pageNumber={spread.left.pageNumber}
+              onOpenAnnotations={onOpenAnnotations}
+            />
             <div className="book-page-column">
               <p className="book-running-head">{book.title}</p>
               <div ref={bodyRef} className="book-page-body">
@@ -229,6 +260,9 @@ export function BookSpread({
                     paragraph={fragment.paragraph}
                     startOffset={fragment.startOffset}
                     endOffset={fragment.endOffset}
+                    annotations={annotationsByParagraph.get(fragment.paragraph.id)}
+                    showMarks={showMarks}
+                    onSelectAnnotationIds={onSelectAnnotationIds}
                   />
                 ))}
               </div>
@@ -237,6 +271,7 @@ export function BookSpread({
           </section>
 
           <section
+            ref={rectoPageRef}
             className="book-page book-page--recto"
             aria-label={spread.right ? `Page ${spread.right.pageNumber}` : "Endleaf"}
           >
@@ -251,6 +286,9 @@ export function BookSpread({
                         paragraph={fragment.paragraph}
                         startOffset={fragment.startOffset}
                         endOffset={fragment.endOffset}
+                        annotations={annotationsByParagraph.get(fragment.paragraph.id)}
+                        showMarks={showMarks}
+                        onSelectAnnotationIds={onSelectAnnotationIds}
                       />
                     ))}
                   </div>
@@ -265,7 +303,19 @@ export function BookSpread({
                 </div>
               )}
             </div>
-            <aside className="book-margin" aria-hidden="true" />
+            {spread.right ? (
+              <MarginNotes
+                pageRef={rectoPageRef}
+                fragments={spread.right.fragments}
+                annotationsByParagraph={annotationsByParagraph}
+                currentUsername={auth.user?.username ?? null}
+                showMarks={showMarks}
+                pageNumber={spread.right.pageNumber}
+                onOpenAnnotations={onOpenAnnotations}
+              />
+            ) : (
+              <aside className="book-margin" aria-hidden="true" />
+            )}
           </section>
         </div>
       </main>

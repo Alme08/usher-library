@@ -584,6 +584,31 @@ stack_check_styles() {
     echo "GET /api/v1/styles (direct + proxy): status=200, seeded styles and ETag verified"
 }
 
+stack_check_annotations() {
+    # Verify public chapter annotations endpoint directly and via Vite proxy.
+    local path="/api/v1/books/the-fall-of-the-house-of-usher/chapters/1/annotations"
+    local direct_body proxy_body
+
+    direct_body="$(curl -fsS "http://localhost:${BACKEND_PORT}${path}")" || {
+        echo "ERROR: GET ${path} did not respond with 200 on backend" >&2
+        return 1
+    }
+    if ! printf '%s' "${direct_body}" | grep -q '"annotations"'; then
+        echo "ERROR: GET ${path} did not return annotations envelope" >&2
+        return 1
+    fi
+
+    proxy_body="$(curl -fsS "http://localhost:${FRONTEND_PORT}${path}")" || {
+        echo "ERROR: GET ${path} did not proxy cleanly through frontend" >&2
+        return 1
+    }
+    if ! printf '%s' "${proxy_body}" | grep -q '"annotations"'; then
+        echo "ERROR: proxied GET ${path} did not return annotations envelope" >&2
+        return 1
+    fi
+    echo "GET ${path} (direct + proxy): status=200 verified"
+}
+
 stack_check_port_conflict() {
     # Occupy the verification backend port (18000) using the verification
     # backend image so no extra image is pulled; Compose must fail and
@@ -674,6 +699,10 @@ run_section_stack() {
         stack_teardown
         return 1
     fi
+    if ! stack_check_annotations; then
+        stack_teardown
+        return 1
+    fi
 
     # Tear down between the first start and the clean-slate restart check.
     stack_teardown
@@ -700,6 +729,10 @@ run_section_stack() {
         return 1
     fi
     if ! stack_check_styles; then
+        stack_teardown
+        return 1
+    fi
+    if ! stack_check_annotations; then
         stack_teardown
         return 1
     fi

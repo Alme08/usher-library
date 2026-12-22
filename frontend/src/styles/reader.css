@@ -987,9 +987,529 @@
   cursor: not-allowed;
 }
 
+/* ---------- Collaborative highlights, margin notes, toolbar & drawer ---------- */
+
+.passage-mark {
+  color: inherit;
+  background-color: rgba(107, 52, 56, 0.14);
+  border-radius: 2px;
+  padding: 0.04em 0;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+/* Single-author gentle ink tints */
+.passage-mark[data-density="1"][data-ink-mark="iron-gall"] {
+  background-color: rgba(46, 38, 31, 0.12);
+}
+
+.passage-mark[data-density="1"][data-ink-mark="oxblood"] {
+  background-color: rgba(107, 52, 56, 0.14);
+}
+
+.passage-mark[data-density="1"][data-ink-mark="prussian-blue"] {
+  background-color: rgba(31, 59, 77, 0.13);
+}
+
+.passage-mark[data-density="1"][data-ink-mark="slate-graphite"] {
+  background-color: rgba(61, 64, 67, 0.13);
+}
+
+.passage-mark[data-density="1"][data-ink-mark="forest-gall"] {
+  background-color: rgba(39, 66, 51, 0.14);
+}
+
+/* Collective overlap density levels (2-3 readers, 4+ readers) */
+.passage-mark[data-density="2"] {
+  background-color: rgba(107, 52, 56, 0.21);
+}
+
+.passage-mark[data-density="3"] {
+  background-color: rgba(107, 52, 56, 0.3);
+}
+
+.passage-mark[data-has-note="true"] {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.18em;
+  text-decoration-color: rgba(107, 52, 56, 0.58);
+}
+
+.passage-mark:hover {
+  filter: brightness(0.95);
+}
+
+/* Desktop Book Mode margin notes */
+.book-margin--active {
+  position: relative;
+  overflow: hidden;
+}
+
+.margin-note-cluster {
+  position: absolute;
+  left: 0.55rem;
+  right: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.margin-note-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.margin-note-card:hover {
+  background-color: rgba(31, 29, 25, 0.045);
+  border-color: var(--rule-paper);
+}
+
+.margin-note-body {
+  font-size: 0.96rem;
+  line-height: 1.36;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+.margin-note-author {
+  font-size: 0.78rem;
+  font-style: italic;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.margin-overflow-btn {
+  align-self: flex-start;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.84rem;
+  font-style: italic;
+  color: var(--accent-editorial);
+  background: transparent;
+  border: 1px solid var(--rule-paper);
+  border-radius: 2px;
+}
+
+.margin-overflow-btn:hover {
+  background-color: var(--rule-paper-hover);
+  border-color: var(--accent-editorial);
+}
+
+/* Scroll Mode / mobile paragraph row with Genius-style note indicator */
+.scroll-paragraph-row {
+  position: relative;
+}
+
+.scroll-paragraph-row:has(.reader-paragraph--prose)
+  + .scroll-paragraph-row
+  .reader-paragraph--prose {
+  text-indent: 1.65em;
+}
+
+.scroll-sidenote-rail {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .scroll-article {
+    max-width: min(76rem, 100%);
+    padding: 3rem 2rem 5rem;
+  }
+
+  .scroll-article > .chapter-opening,
+  .scroll-article > .scroll-colophon {
+    max-width: var(--measure-reading);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .scroll-paragraph-row {
+    display: grid;
+    grid-template-columns: minmax(1rem, 1fr) minmax(0, var(--measure-reading)) minmax(12.5rem, 1fr);
+    column-gap: 2rem;
+    align-items: start;
+  }
+
+  .scroll-paragraph-row > .reader-paragraph {
+    grid-column: 2;
+  }
+
+  .scroll-paragraph-row > .paragraph-note-indicator {
+    display: none;
+  }
+
+  .scroll-sidenote-rail {
+    grid-column: 3;
+    position: relative;
+    display: block;
+    max-width: 15.5rem;
+  }
+
+  .scroll-sidenote {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding-left: 0.85rem;
+    border-left: 1px dashed var(--rule-paper);
+  }
+}
+
+.paragraph-note-indicator {
+  position: absolute;
+  right: -2.45rem;
+  min-width: 1.7rem;
+  height: 1.7rem;
+  padding: 0 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent-editorial);
+  background-color: var(--surface-paper-subtle);
+  border: 1px solid var(--rule-paper-strong);
+  border-radius: 999px;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.paragraph-note-indicator:hover {
+  color: var(--surface-paper);
+  background-color: var(--accent-editorial);
+  border-color: var(--accent-editorial);
+}
+
+/* Floating selection Annotation Toolbar */
+.annotation-toolbar {
+  position: fixed;
+  z-index: 40;
+  transform: translateX(-50%);
+  padding: 0.35rem 0.5rem;
+  background-color: var(--surface-desk-elevated);
+  color: var(--ink-on-desk);
+  border: 1px solid var(--rule-desk-strong);
+  border-radius: 3px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  max-width: min(22rem, calc(100vw - 1.5rem));
+}
+
+.annotation-toolbar--above {
+  transform: translate(-50%, -100%);
+}
+
+.annotation-toolbar--below {
+  transform: translate(-50%, 0);
+}
+
+.annotation-toolbar-actions,
+.annotation-toolbar-anon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.annotation-toolbar-btn {
+  padding: 0.32rem 0.7rem;
+  font-size: 0.94rem;
+  color: var(--ink-on-desk);
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+}
+
+.annotation-toolbar-btn:hover:not(:disabled) {
+  background-color: var(--rule-desk-hover);
+}
+
+.annotation-toolbar-btn:focus-visible {
+  outline: var(--focus-ring-desk);
+}
+
+.annotation-toolbar-sep {
+  width: 1px;
+  height: 1rem;
+  background-color: var(--rule-desk);
+}
+
+.annotation-toolbar-notice {
+  font-size: 0.9rem;
+  font-style: italic;
+  color: var(--ink-on-desk-muted);
+  padding: 0.2rem 0.35rem;
+}
+
+.annotation-toolbar-cta {
+  padding: 0.26rem 0.65rem;
+  font-size: 0.9rem;
+  color: var(--surface-paper);
+  background-color: var(--accent-editorial);
+  border-radius: 2px;
+  text-decoration: none;
+}
+
+.annotation-toolbar-error {
+  margin: 0.35rem 0 0;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.85rem;
+  color: #f3c1c5;
+}
+
+/* Note composer modal & contextual drawer / Bottom Sheet */
+.annotation-modal-backdrop,
+.annotation-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: rgba(15, 16, 18, 0.56);
+  display: flex;
+}
+
+.annotation-modal-backdrop {
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.annotation-composer {
+  width: 100%;
+  max-width: 34rem;
+  padding: 1.65rem 1.75rem;
+  background-color: var(--surface-paper);
+  background-image: var(--paper-bg-image);
+  color: var(--ink-primary);
+  border: 1px solid var(--surface-paper-edge);
+  box-shadow: var(--shadow-book);
+  border-radius: 2px;
+}
+
+.annotation-composer-header,
+.annotation-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--rule-paper);
+}
+
+.annotation-composer-title,
+.annotation-drawer-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 500;
+}
+
+.annotation-quote {
+  margin: 0 0 1rem;
+  padding: 0.45rem 0.85rem;
+  border-left: 2px solid var(--accent-editorial);
+  font-style: italic;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.annotation-composer-form,
+.annotation-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.annotation-textarea {
+  width: 100%;
+  padding: 0.75rem 0.85rem;
+  font-size: 1.18rem;
+  line-height: 1.48;
+  background-color: rgba(255, 255, 255, 0.48);
+  border: 1px solid var(--rule-paper-strong);
+  border-radius: 2px;
+  resize: vertical;
+}
+
+.annotation-textarea:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.annotation-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.annotation-char-count {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+.annotation-drawer-backdrop {
+  justify-content: flex-end;
+  align-items: stretch;
+}
+
+.annotation-drawer {
+  width: min(28rem, 100vw);
+  height: 100dvh;
+  padding: 1.5rem 1.5rem 2rem;
+  background-color: var(--surface-paper);
+  background-image: var(--paper-bg-image);
+  color: var(--ink-primary);
+  border-left: 1px solid var(--surface-paper-edge);
+  box-shadow: var(--shadow-book);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.annotation-drawer-handle {
+  display: none;
+}
+
+.annotation-drawer-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-right: 0.25rem;
+}
+
+.annotation-drawer-empty {
+  margin: 1rem 0;
+  font-style: italic;
+  color: var(--ink-secondary);
+}
+
+.annotation-entry {
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid var(--rule-paper);
+}
+
+.annotation-entry:last-child {
+  border-bottom: 0;
+}
+
+.annotation-entry-body {
+  margin: 0 0 0.75rem;
+  font-size: 1.22rem;
+  line-height: 1.46;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.annotation-entry-highlight-label {
+  margin: 0 0 0.65rem;
+  font-size: 0.92rem;
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.annotation-entry-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.annotation-entry-author {
+  font-size: 0.92rem;
+  color: var(--ink-secondary);
+}
+
+.annotation-entry-handle {
+  color: var(--ink-muted);
+}
+
+.annotation-entry-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.annotation-inline-btn {
+  padding: 0.2rem 0.45rem;
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+  background: transparent;
+  border: 1px solid var(--rule-paper);
+  border-radius: 2px;
+}
+
+.annotation-inline-btn:hover:not(:disabled) {
+  color: var(--ink-primary);
+  border-color: var(--rule-paper-strong);
+}
+
+.annotation-inline-btn--danger:hover:not(:disabled) {
+  color: #6b1d22;
+  border-color: rgba(107, 29, 34, 0.5);
+}
+
 @media (pointer: coarse), (max-width: 640px) {
   .ghost-control,
   .editorial-button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .scroll-paragraph-row {
+    padding-right: 2.35rem;
+  }
+
+  .paragraph-note-indicator {
+    right: 0;
+    min-width: 44px;
+    min-height: 44px;
+    transform: translateY(-0.35rem);
+    background-color: transparent;
+    border-color: var(--rule-paper);
+  }
+
+  .annotation-drawer-backdrop {
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .annotation-drawer {
+    width: 100%;
+    height: auto;
+    max-height: 78dvh;
+    border-left: 0;
+    border-top: 1px solid var(--surface-paper-edge);
+    border-radius: 12px 12px 0 0;
+    padding: 0.75rem 1.25rem 1.75rem;
+  }
+
+  .annotation-drawer-handle {
+    display: block;
+    width: 2.75rem;
+    height: 4px;
+    margin: 0 auto 0.85rem;
+    border-radius: 999px;
+    background-color: var(--rule-paper-strong);
+  }
+
+  .annotation-toolbar-btn,
+  .annotation-inline-btn {
     min-height: 44px;
     min-width: 44px;
   }

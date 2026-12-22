@@ -1,8 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JSX, MouseEvent } from "react";
 
-import type { BookDetail, ChapterDetail } from "../../lib/api/books.ts";
+import type { AnnotationItem } from "../../lib/api/annotations.ts";
+import type { BookDetail, ChapterDetail, Paragraph } from "../../lib/api/books.ts";
+import { DEFAULT_HANDWRITING_SLUG, DEFAULT_INK_STYLE_SLUG } from "../../lib/api/profile.ts";
 import { buildBookPath, buildLibraryPath } from "../../lib/routing.ts";
+import { clusterAndPlaceNotes, measureNoteOffsetsInContainer } from "../annotations/marginLayout.ts";
+import type { MarginCluster } from "../annotations/marginLayout.ts";
 import { AuthControls } from "../auth/AuthControls.tsx";
 import type { AuthState } from "../auth/useAuth.ts";
 import { ParagraphBlock } from "./ParagraphBlock.tsx";
@@ -13,9 +17,172 @@ interface ScrollReaderProps {
   readonly initialParagraphId: string | null;
   readonly canUseBookMode: boolean;
   readonly auth: AuthState;
+  readonly annotationsByParagraph: ReadonlyMap<string, readonly AnnotationItem[]>;
+  readonly showMarks: boolean;
+  readonly onToggleShowMarks: () => void;
+  readonly onSelectAnnotationIds: (annotationIds: readonly string[], title: string) => void;
+  readonly onOpenAnnotations: (annotations: readonly AnnotationItem[], title: string) => void;
   readonly onVisibleParagraphChange: (paragraphId: string) => void;
   readonly onSwitchToBook: () => void;
   readonly onNavigate: (path: string) => void;
+}
+
+interface ScrollParagraphRowProps {
+  readonly paragraph: Paragraph;
+  readonly annotations: readonly AnnotationItem[];
+  readonly currentUsername: string | null;
+  readonly showMarks: boolean;
+  readonly onSelectAnnotationIds: (annotationIds: readonly string[], title: string) => void;
+  readonly onOpenAnnotations: (annotations: readonly AnnotationItem[], title: string) => void;
+}
+
+const SIDENOTE_ESTIMATED_HEIGHT = 104;
+
+function ScrollParagraphRow({
+  paragraph,
+  annotations,
+  currentUsername,
+  showMarks,
+  onSelectAnnotationIds,
+  onOpenAnnotations,
+}: ScrollParagraphRowProps): JSX.Element {
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [badgeClusters, setBadgeClusters] = useState<readonly MarginCluster[]>([]);
+  const [sidenoteClusters, setSidenoteClusters] = useState<readonly MarginCluster[]>([]);
+
+  const noteAnnotations = useMemo(
+    () => (showMarks ? annotations.filter((item) => item.kind === "note") : []),
+    [annotations, showMarks],
+  );
+
+  useLayoutEffect(() => {
+    const rowEl = rowRef.current;
+    if (!showMarks || noteAnnotations.length === 0 || !rowEl) {
+      return;
+    }
+
+    function recompute(): void {
+      if (!rowEl) return;
+      const measured = measureNoteOffsetsInContainer(rowEl, rowEl, noteAnnotations);
+      setBadgeClusters(
+        clusterAndPlaceNotes(measured, {
+          currentUsername,
+          bandThresholdPx: 34,
+          estimatedClusterHeightPx: 34,
+          minGapPx: 8,
+        }),
+      );
+      setSidenoteClusters(
+        clusterAndPlaceNotes(measured, {
+          currentUsername,
+          bandThresholdPx: 64,
+          estimatedClusterHeightPx: SIDENOTE_ESTIMATED_HEIGHT,
+          minGapPx: 14,
+        }),
+      );
+    }
+
+    recompute();
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => recompute()) : null;
+    observer?.observe(rowEl);
+    return () => observer?.disconnect();
+  }, [currentUsername, noteAnnotations, showMarks]);
+
+  const lastSidenote = sidenoteClusters[sidenoteClusters.length - 1];
+  const sidenoteRailMinHeight =
+    showMarks && lastSidenote ? lastSidenote.top + SIDENOTE_ESTIMATED_HEIGHT : 0;
+
+  return (
+    <div ref={rowRef} className="scroll-paragraph-row">
+      <ParagraphBlock
+        paragraph={paragraph}
+        annotations={annotations}
+        showMarks={showMarks}
+        onSelectAnnotationIds={onSelectAnnotationIds}
+      />
+
+      {showMarks &&
+        badgeClusters.map((cluster) => (
+          <button
+            key={cluster.id}
+            type="button"
+            className="paragraph-note-indicator"
+            style={{ top: `${cluster.top}px` }}
+            aria-label={`View ${cluster.notes.length} ${
+              cluster.notes.length === 1 ? "note" : "notes"
+            } on this passage`}
+            onClick={() =>
+              onOpenAnnotations(
+                cluster.notes,
+                cluster.notes.length === 1
+                  ? "Margin note"
+                  : `Passage notes (${cluster.notes.length})`,
+              )
+            }
+          >
+            {cluster.notes.length}
+          </button>
+        ))}
+
+      {showMarks && sidenoteClusters.length > 0 && (
+        <aside
+          className="scroll-sidenote-rail"
+          style={{ minHeight: `${sidenoteRailMinHeight}px` }}
+          aria-label={`Margin notes for paragraph ${paragraph.position}`}
+        >
+          {sidenoteClusters.map((cluster) => {
+            const leadNote = cluster.leadNote;
+            return (
+              <div
+                key={cluster.id}
+                className="scroll-sidenote"
+                style={{ top: `${cluster.top}px` }}
+              >
+                <button
+                  type="button"
+                  className="margin-note-card"
+                  onClick={() =>
+                    onOpenAnnotations(
+                      cluster.notes,
+                      cluster.notes.length === 1
+                        ? "Margin note"
+                        : `Passage notes (${cluster.notes.length})`,
+                    )
+                  }
+                >
+                  <span
+                    className="margin-note-body"
+                    data-handwriting-font={
+                      leadNote.author.handwriting_font?.slug ?? DEFAULT_HANDWRITING_SLUG
+                    }
+                    data-ink-style={leadNote.author.ink_style?.slug ?? DEFAULT_INK_STYLE_SLUG}
+                  >
+                    {leadNote.body}
+                  </span>
+                  <span className="margin-note-author">— {leadNote.author.display_name}</span>
+                </button>
+                {cluster.overflowCount > 0 && (
+                  <button
+                    type="button"
+                    className="margin-overflow-btn"
+                    onClick={() =>
+                      onOpenAnnotations(
+                        cluster.notes,
+                        `Passage notes (${cluster.notes.length})`,
+                      )
+                    }
+                  >
+                    +{cluster.overflowCount} more {cluster.overflowCount === 1 ? "note" : "notes"}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </aside>
+      )}
+    </div>
+  );
 }
 
 export function ScrollReader({
@@ -24,6 +191,11 @@ export function ScrollReader({
   initialParagraphId,
   canUseBookMode,
   auth,
+  annotationsByParagraph,
+  showMarks,
+  onToggleShowMarks,
+  onSelectAnnotationIds,
+  onOpenAnnotations,
   onVisibleParagraphChange,
   onSwitchToBook,
   onNavigate,
@@ -130,6 +302,14 @@ export function ScrollReader({
           </a>
           <p className="scroll-topbar-title">{book.title}</p>
           <div className="scroll-topbar-actions">
+            <button
+              type="button"
+              className="ghost-control ghost-control--paper"
+              aria-pressed={!showMarks}
+              onClick={onToggleShowMarks}
+            >
+              {showMarks ? "Hide marks" : "Show marks"}
+            </button>
             {canUseBookMode && (
               <button
                 type="button"
@@ -157,7 +337,15 @@ export function ScrollReader({
           </header>
 
           {chapter.paragraphs.map((paragraph) => (
-            <ParagraphBlock key={paragraph.id} paragraph={paragraph} />
+            <ScrollParagraphRow
+              key={paragraph.id}
+              paragraph={paragraph}
+              annotations={annotationsByParagraph.get(paragraph.id) ?? []}
+              currentUsername={auth.user?.username ?? null}
+              showMarks={showMarks}
+              onSelectAnnotationIds={onSelectAnnotationIds}
+              onOpenAnnotations={onOpenAnnotations}
+            />
           ))}
 
           <footer className="scroll-colophon">

@@ -391,7 +391,6 @@ class TestUniqueConstraints:
         ("chapters", "uq_chapters_book_version_chapter_number"),
         ("chapters", "uq_chapters_book_version_position"),
         ("paragraphs", "uq_paragraphs_chapter_position"),
-        ("annotations", "uq_annotations_paragraph_user_range"),
         ("users", "uq_users_keycloak_subject"),
         ("users", "uq_users_username"),
         ("handwriting_fonts", "uq_handwriting_fonts_slug"),
@@ -420,6 +419,23 @@ class TestUniqueConstraints:
         assert row["defn"].upper().startswith("UNIQUE"), (
             f"{name!r} on {table!r} is not UNIQUE: {row['defn']!r}"
         )
+
+    @pytest.mark.asyncio
+    async def test_annotations_active_partial_unique_index_present(self) -> None:
+        async with _db() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT indexdef
+                FROM   pg_indexes
+                WHERE  schemaname = 'public'
+                  AND  tablename = 'annotations'
+                  AND  indexname = 'uq_annotations_active_paragraph_user_range'
+                """
+            )
+        assert row is not None, "missing partial unique index on active annotations"
+        defn = row["indexdef"].upper()
+        assert "UNIQUE INDEX" in defn
+        assert "DELETED_AT IS NULL" in defn
 
 
 class TestCheckConstraints:
