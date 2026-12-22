@@ -7,6 +7,7 @@ import { DEFAULT_HANDWRITING_SLUG, DEFAULT_INK_STYLE_SLUG } from "../../lib/api/
 import { buildBookPath, buildLibraryPath } from "../../lib/routing.ts";
 import { clusterAndPlaceNotes, measureNoteOffsetsInContainer } from "../annotations/marginLayout.ts";
 import type { MarginCluster } from "../annotations/marginLayout.ts";
+import { computeParagraphCollectiveState } from "../annotations/pageWear.ts";
 import { AuthControls } from "../auth/AuthControls.tsx";
 import type { AuthState } from "../auth/useAuth.ts";
 import { ParagraphBlock } from "./ParagraphBlock.tsx";
@@ -92,9 +93,13 @@ function ScrollParagraphRow({
   const lastSidenote = sidenoteClusters[sidenoteClusters.length - 1];
   const sidenoteRailMinHeight =
     showMarks && lastSidenote ? lastSidenote.top + SIDENOTE_ESTIMATED_HEIGHT : 0;
+  const wearLevel = useMemo(
+    () => (showMarks ? computeParagraphCollectiveState(annotations).wearLevel : 0),
+    [annotations, showMarks],
+  );
 
   return (
-    <div ref={rowRef} className="scroll-paragraph-row">
+    <div ref={rowRef} className="scroll-paragraph-row" data-wear={wearLevel}>
       <ParagraphBlock
         paragraph={paragraph}
         annotations={annotations}

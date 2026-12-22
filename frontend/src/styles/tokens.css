@@ -229,7 +229,9 @@ button {
   .skip-link,
   .editorial-button,
   .ghost-control,
-  .book-progress-fill {
+  .book-progress-fill,
+  .book-page::after,
+  .reader-paragraph[data-collective-density]::before {
     transition: none;
   }
 }

@@ -117,6 +117,20 @@ class ReaderProfileRepositoryPort(Protocol):
     ) -> None: ...
 
 
+class PublicProfileCachePort(Protocol):
+    async def get_styles(self) -> StyleCatalog | None: ...
+
+    async def set_styles(self, catalog: StyleCatalog) -> None: ...
+
+    async def get_public_profile(self, username: str) -> PublicReaderProfile | None: ...
+
+    async def set_public_profile(self, profile: PublicReaderProfile) -> None: ...
+
+    async def invalidate_public_profile(self, username: str) -> None: ...
+
+    async def invalidate_chapter_annotations(self) -> None: ...
+
+
 class ReaderProfileService:
     """Coordinates reference style seeding, catalog queries, and profile updates."""
 
@@ -124,9 +138,11 @@ class ReaderProfileService:
         self,
         *,
         repository: ReaderProfileRepositoryPort,
+        cache: PublicProfileCachePort | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._repository = repository
+        self._cache = cache
         self._clock = clock or (lambda: datetime.now(UTC))
 
     async def seed_styles(self) -> StyleSeedSummary:
@@ -135,7 +151,21 @@ class ReaderProfileService:
 
     async def list_active_styles(self) -> tuple[StyleCatalog, str]:
         """Return active styles grouped by axis along with a deterministic ETag."""
+        if self._cache is not None:
+            try:
+                cached = await self._cache.get_styles()
+            except Exception as exc:  # noqa: BLE001 - fail-open cache
+                logger.warning("styles_cache_read_failed error=%s", type(exc).__name__)
+            else:
+                if cached is not None:
+                    return cached, compute_styles_etag(cached)
+
         catalog = await self._repository.list_active_styles()
+        if self._cache is not None:
+            try:
+                await self._cache.set_styles(catalog)
+            except Exception as exc:  # noqa: BLE001 - non-fatal cache write
+                logger.warning("styles_cache_write_failed error=%s", type(exc).__name__)
         return catalog, compute_styles_etag(catalog)
 
     async def get_my_profile(self, user_id: UUID) -> ReaderProfile:
@@ -150,9 +180,25 @@ class ReaderProfileService:
         normalized = raw_username.strip().lower()
         if not normalized or len(normalized) > 64:
             raise UserNotFoundError("Reader not found.")
+
+        if self._cache is not None:
+            try:
+                cached = await self._cache.get_public_profile(normalized)
+            except Exception as exc:  # noqa: BLE001 - fail-open cache
+                logger.warning("public_profile_cache_read_failed error=%s", type(exc).__name__)
+            else:
+                if cached is not None:
+                    return cached
+
         profile = await self._repository.get_public_profile_by_username(normalized)
         if profile is None:
             raise UserNotFoundError("Reader not found.")
+
+        if self._cache is not None:
+            try:
+                await self._cache.set_public_profile(profile)
+            except Exception as exc:  # noqa: BLE001 - non-fatal cache write
+                logger.warning("public_profile_cache_write_failed error=%s", type(exc).__name__)
         return profile
 
     async def update_my_profile(self, user_id: UUID, update: ProfileUpdate) -> ReaderProfile:
@@ -169,6 +215,12 @@ class ReaderProfileService:
         if not isinstance(update.display_name, _UnsetType):
             validated_display_name = validate_display_name(update.display_name)
 
+        previous_username: str | None = None
+        if self._cache is not None and not isinstance(validated_username, _UnsetType):
+            previous = await self._repository.get_reader_profile(user_id)
+            if previous is not None:
+                previous_username = previous.username
+
         updated = await self._repository.update_reader_profile(
             user_id,
             username=validated_username,
@@ -181,6 +233,11 @@ class ReaderProfileService:
         if updated is None:
             raise UserNotFoundError("Reader profile not found.")
 
+        await self._safe_invalidate_profile_caches(
+            previous_username=previous_username,
+            current_username=updated.username,
+        )
+
         await self._safe_audit(
             actor_user_id=user_id,
             action="user.profile_updated",
@@ -189,6 +246,27 @@ class ReaderProfileService:
             metadata={"fields": list(changed_fields)},
         )
         return updated
+
+    async def _safe_invalidate_profile_caches(
+        self,
+        *,
+        previous_username: str | None,
+        current_username: str,
+    ) -> None:
+        if self._cache is None:
+            return
+        usernames = {current_username}
+        if previous_username:
+            usernames.add(previous_username)
+        for username in usernames:
+            try:
+                await self._cache.invalidate_public_profile(username)
+            except Exception as exc:  # noqa: BLE001 - best-effort invalidation
+                logger.warning("public_profile_invalidate_failed error=%s", type(exc).__name__)
+        try:
+            await self._cache.invalidate_chapter_annotations()
+        except Exception as exc:  # noqa: BLE001 - best-effort invalidation
+            logger.warning("annotations_cache_invalidate_failed error=%s", type(exc).__name__)
 
     async def _safe_audit(
         self,

@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from app.api.auth import CsrfVerifiedSessionDep
-from app.api.styles import StyleOptionResponse
+from app.api.styles import StyleOptionResponse, get_public_read_cache
 from app.application.comment_service import CommentService
 from app.core.config import get_settings
 from app.domain.comments import CommentAuthor, CommentItem
@@ -104,7 +104,10 @@ def get_comment_service(request: Request) -> CommentService:
             engine = create_async_db_engine(settings.database_url)
             request.app.state.db_engine = engine
 
-        service = CommentService(repository=PostgresCommentRepository(engine))
+        service = CommentService(
+            repository=PostgresCommentRepository(engine),
+            cache=get_public_read_cache(request),
+        )
         request.app.state.comment_service = service
     return service
 

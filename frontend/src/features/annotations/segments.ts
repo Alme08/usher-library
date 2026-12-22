@@ -17,6 +17,7 @@ export interface TextSegment {
   readonly text: string;
   readonly annotationIds: readonly string[];
   readonly count: number;
+  readonly uniqueReaderCount: number;
   readonly densityLevel: DensityLevel;
   readonly hasNote: boolean;
   /** Non-null only when a single annotation covers this segment. */
@@ -29,10 +30,10 @@ export interface PageMarginSelection {
   readonly allPageNotes: readonly AnnotationItem[];
 }
 
-export function computeDensityLevel(count: number): DensityLevel {
-  if (count <= 0) return 0;
-  if (count === 1) return 1;
-  if (count <= 3) return 2;
+export function computeDensityLevel(uniqueReaderCount: number): DensityLevel {
+  if (uniqueReaderCount <= 0) return 0;
+  if (uniqueReaderCount === 1) return 1;
+  if (uniqueReaderCount <= 3) return 2;
   return 3;
 }
 
@@ -64,6 +65,7 @@ export function buildTextSegments(
         text: sliceText,
         annotationIds: [],
         count: 0,
+        uniqueReaderCount: 0,
         densityLevel: 0,
         hasNote: false,
         primaryInkSlug: null,
@@ -90,6 +92,7 @@ export function buildTextSegments(
       (ann) => ann.start_offset <= segStart && ann.end_offset >= segEnd,
     );
     const count = covering.length;
+    const uniqueReaderCount = new Set(covering.map((ann) => ann.author.username)).size;
     const hasNote = covering.some((ann) => ann.kind === "note");
     const primaryInkSlug =
       count === 1
@@ -102,7 +105,8 @@ export function buildTextSegments(
       text: sliceText.slice(segStart - sliceStartOffset, segEnd - sliceStartOffset),
       annotationIds: covering.map((ann) => ann.id),
       count,
-      densityLevel: computeDensityLevel(count),
+      uniqueReaderCount,
+      densityLevel: computeDensityLevel(uniqueReaderCount),
       hasNote,
       primaryInkSlug,
     });

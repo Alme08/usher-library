@@ -81,6 +81,10 @@ class CommentRepositoryPort(Protocol):
     ) -> None: ...
 
 
+class AnnotationsCacheInvalidatorPort(Protocol):
+    async def invalidate_chapter_annotations(self) -> None: ...
+
+
 class CommentService:
     """Coordinates single-level annotation comment CRUD with strict ownership and visibility."""
 
@@ -88,9 +92,11 @@ class CommentService:
         self,
         *,
         repository: CommentRepositoryPort,
+        cache: AnnotationsCacheInvalidatorPort | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._repository = repository
+        self._cache = cache
         self._clock = clock or (lambda: datetime.now(UTC))
 
     async def list_annotation_comments(self, annotation_id: UUID) -> list[CommentItem]:
@@ -118,6 +124,7 @@ class CommentService:
             body=normalized_body,
             now=self._clock(),
         )
+        await self._safe_invalidate_annotations_cache()
         await self._safe_audit(
             actor_user_id=user.id,
             action="comment.created",
@@ -174,6 +181,7 @@ class CommentService:
         if not deleted:
             raise CommentNotFoundError("Comment not found.")
 
+        await self._safe_invalidate_annotations_cache()
         await self._safe_audit(
             actor_user_id=user.id,
             action="comment.deleted",
@@ -181,6 +189,14 @@ class CommentService:
             target_id=comment_id,
             metadata={"deleted_by_role": user.role},
         )
+
+    async def _safe_invalidate_annotations_cache(self) -> None:
+        if self._cache is None:
+            return
+        try:
+            await self._cache.invalidate_chapter_annotations()
+        except Exception as exc:  # noqa: BLE001 - best-effort invalidation
+            logger.warning("annotations_cache_invalidate_failed error=%s", type(exc).__name__)
 
     async def _safe_audit(
         self,

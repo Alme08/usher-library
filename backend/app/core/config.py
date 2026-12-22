@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     # --- Canonical book content & public read cache ---
     content_dir: str = Field(default_factory=_default_content_dir)
     book_cache_ttl_seconds: int = Field(default=300, ge=1)
+    styles_cache_ttl_seconds: int = Field(default=300, ge=1)
+    public_profile_cache_ttl_seconds: int = Field(default=120, ge=1)
+    annotations_cache_ttl_seconds: int = Field(default=60, ge=1)
 
     # --- Authentication (Keycloak OIDC) & server-side sessions ---
     app_origin: str = Field(default="http://localhost:5173")

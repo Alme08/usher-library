@@ -43,11 +43,11 @@ function makeAnn(
   };
 }
 
-test("buildTextSegments preserves canonical text 1:1 across overlapping highlights and notes", () => {
+test("buildTextSegments preserves canonical text 1:1 and computes density by distinct readers", () => {
   const text = "During the whole of a dull, dark, and soundless day.";
   const annotations = [
-    makeAnn("a1", 22, 32, { kind: "highlight", inkSlug: "oxblood" }), // "dull, dark"
-    makeAnn("a2", 28, 47, { kind: "note", inkSlug: "prussian-blue" }), // "dark, and soundless"
+    makeAnn("a1", 22, 32, { kind: "highlight", username: "roderick", inkSlug: "oxblood" }),
+    makeAnn("a2", 28, 47, { kind: "note", username: "madeline", inkSlug: "prussian-blue" }),
   ];
 
   const segments = buildTextSegments(text, 0, annotations);
@@ -55,13 +55,17 @@ test("buildTextSegments preserves canonical text 1:1 across overlapping highligh
   assert.equal(segments.length, 5);
 
   assert.equal(segments[0]?.densityLevel, 0);
+  assert.equal(segments[0]?.uniqueReaderCount, 0);
+
   assert.equal(segments[1]?.text, "dull, ");
   assert.equal(segments[1]?.densityLevel, 1);
+  assert.equal(segments[1]?.uniqueReaderCount, 1);
   assert.equal(segments[1]?.primaryInkSlug, "oxblood");
   assert.equal(segments[1]?.hasNote, false);
 
   assert.equal(segments[2]?.text, "dark");
   assert.equal(segments[2]?.count, 2);
+  assert.equal(segments[2]?.uniqueReaderCount, 2);
   assert.equal(segments[2]?.densityLevel, 2);
   assert.equal(segments[2]?.primaryInkSlug, null);
   assert.equal(segments[2]?.hasNote, true);
@@ -71,9 +75,24 @@ test("buildTextSegments preserves canonical text 1:1 across overlapping highligh
   assert.equal(segments[3]?.hasNote, true);
 });
 
+test("buildTextSegments prevents self-overlap from inflating collective density beyond level 1", () => {
+  const text = "During the whole of a dull, dark, and soundless day.";
+  const annotations = [
+    makeAnn("a1", 0, 20, { username: "roderick" }),
+    makeAnn("a2", 5, 25, { username: "roderick" }),
+    makeAnn("a3", 10, 30, { username: "roderick" }),
+  ];
+
+  const segments = buildTextSegments(text, 0, annotations);
+  const overlap = segments.find((s) => s.count === 3);
+  assert.ok(overlap);
+  assert.equal(overlap.uniqueReaderCount, 1);
+  assert.equal(overlap.densityLevel, 1);
+});
+
 test("buildTextSegments clips cleanly to a Book Mode paragraph slice with non-zero startOffset", () => {
   const full = "0123456789abcdefghij";
-  const slice = full.slice(10, 20); // "abcdefghij" at [10, 20)
+  const slice = full.slice(10, 20);
   const ann = makeAnn("a1", 5, 15, { kind: "note", inkSlug: "forest-gall" });
 
   const segments = buildTextSegments(slice, 10, [ann]);
@@ -86,7 +105,7 @@ test("buildTextSegments clips cleanly to a Book Mode paragraph slice with non-ze
   assert.equal(segments[1]?.densityLevel, 0);
 });
 
-test("computeDensityLevel maps counts to 3 collective tiers", () => {
+test("computeDensityLevel maps unique reader counts to 3 collective tiers", () => {
   assert.equal(computeDensityLevel(0), 0);
   assert.equal(computeDensityLevel(1), 1);
   assert.equal(computeDensityLevel(2), 2);

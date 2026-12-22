@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
@@ -106,6 +106,23 @@ class AnnotationRepositoryPort(Protocol):
     ) -> None: ...
 
 
+class ChapterAnnotationsCachePort(Protocol):
+    async def get_chapter_annotations(
+        self,
+        slug: str,
+        chapter_number: int,
+    ) -> list[AnnotationRecord] | None: ...
+
+    async def set_chapter_annotations(
+        self,
+        slug: str,
+        chapter_number: int,
+        records: Sequence[AnnotationRecord],
+    ) -> None: ...
+
+    async def invalidate_chapter_annotations(self) -> None: ...
+
+
 class AnnotationService:
     """Coordinates UTF-16 validated annotation CRUD with server-side ownership checks."""
 
@@ -113,9 +130,11 @@ class AnnotationService:
         self,
         *,
         repository: AnnotationRepositoryPort,
+        cache: ChapterAnnotationsCachePort | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._repository = repository
+        self._cache = cache
         self._clock = clock or (lambda: datetime.now(UTC))
 
     async def list_chapter_annotations(
@@ -131,12 +150,34 @@ class AnnotationService:
             raise AnnotationValidationError(
                 f"limit must be between 1 and {MAX_ANNOTATIONS_LIMIT}."
             )
-        return await self._repository.list_chapter_annotations(
+
+        use_cache = (
+            self._cache is not None
+            and paragraph_id is None
+            and limit == MAX_ANNOTATIONS_LIMIT
+        )
+        if use_cache and self._cache is not None:
+            try:
+                cached = await self._cache.get_chapter_annotations(slug, chapter_number)
+            except Exception as exc:  # noqa: BLE001 - fail-open cache
+                logger.warning("annotations_cache_read_failed error=%s", type(exc).__name__)
+            else:
+                if cached is not None:
+                    return cached
+
+        records = await self._repository.list_chapter_annotations(
             slug=slug,
             chapter_number=chapter_number,
             paragraph_id=paragraph_id,
             limit=limit,
         )
+
+        if use_cache and self._cache is not None:
+            try:
+                await self._cache.set_chapter_annotations(slug, chapter_number, records)
+            except Exception as exc:  # noqa: BLE001 - non-fatal cache write
+                logger.warning("annotations_cache_write_failed error=%s", type(exc).__name__)
+        return records
 
     async def create_annotation(
         self,
@@ -171,6 +212,7 @@ class AnnotationService:
             body=normalized_body,
             now=self._clock(),
         )
+        await self._safe_invalidate_cache()
         await self._safe_audit(
             actor_user_id=user.id,
             action="annotation.created",
@@ -203,6 +245,7 @@ class AnnotationService:
         if updated is None:
             raise AnnotationNotFoundError("Annotation not found.")
 
+        await self._safe_invalidate_cache()
         await self._safe_audit(
             actor_user_id=user.id,
             action="annotation.updated",
@@ -231,6 +274,7 @@ class AnnotationService:
         if not deleted:
             raise AnnotationNotFoundError("Annotation not found.")
 
+        await self._safe_invalidate_cache()
         await self._safe_audit(
             actor_user_id=user.id,
             action="annotation.deleted",
@@ -238,6 +282,14 @@ class AnnotationService:
             target_id=annotation_id,
             metadata={"deleted_by_role": user.role},
         )
+
+    async def _safe_invalidate_cache(self) -> None:
+        if self._cache is None:
+            return
+        try:
+            await self._cache.invalidate_chapter_annotations()
+        except Exception as exc:  # noqa: BLE001 - best-effort invalidation
+            logger.warning("annotations_cache_invalidate_failed error=%s", type(exc).__name__)
 
     async def _safe_audit(
         self,

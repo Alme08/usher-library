@@ -285,12 +285,35 @@
 /* ---------- Canonical paragraph presentation (1:1 textContent) ---------- */
 
 .reader-paragraph {
+  position: relative;
   margin: 0 0 1.05em;
   font-size: var(--text-body);
   line-height: var(--leading-body);
   color: var(--ink-primary);
   overflow-wrap: break-word;
   scroll-margin-top: 5rem;
+}
+
+/* Subtle collective-density editorial edge cue without shifting reading measure */
+.reader-paragraph[data-collective-density]::before {
+  content: "";
+  position: absolute;
+  top: 0.35em;
+  bottom: 0.35em;
+  left: -0.78rem;
+  width: 2px;
+  border-radius: 1px;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.reader-paragraph[data-collective-density="2"]::before {
+  background-color: rgba(107, 52, 56, 0.28);
+}
+
+.reader-paragraph[data-collective-density="3"]::before {
+  background-color: rgba(107, 52, 56, 0.5);
+  box-shadow: 0 0 6px rgba(107, 52, 56, 0.18);
 }
 
 .reader-paragraph--prose {
@@ -456,6 +479,64 @@
       transparent 9%
     ),
     var(--paper-bg-image);
+}
+
+/* Derived Page Wear patina on Book Mode outer edges and thumb-turn corners */
+.book-page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+
+.book-page--verso[data-wear="1"]::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 36% 28% at 0% 100%, rgba(116, 84, 46, 0.065), transparent 72%),
+    linear-gradient(to right, rgba(116, 84, 46, 0.03), transparent 14%);
+}
+
+.book-page--verso[data-wear="2"]::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 42% 34% at 0% 100%, rgba(114, 80, 42, 0.1), transparent 74%),
+    linear-gradient(to right, rgba(114, 80, 42, 0.055), transparent 18%),
+    linear-gradient(to top, rgba(114, 80, 42, 0.03), transparent 12%);
+}
+
+.book-page--verso[data-wear="3"]::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 48% 38% at 0% 100%, rgba(108, 74, 38, 0.145), transparent 75%),
+    radial-gradient(ellipse 28% 22% at 0% 0%, rgba(108, 74, 38, 0.055), transparent 70%),
+    linear-gradient(to right, rgba(108, 74, 38, 0.075), transparent 22%),
+    rgba(116, 84, 46, 0.022);
+}
+
+.book-page--recto[data-wear="1"]::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 36% 28% at 100% 100%, rgba(116, 84, 46, 0.065), transparent 72%),
+    linear-gradient(to left, rgba(116, 84, 46, 0.03), transparent 14%);
+}
+
+.book-page--recto[data-wear="2"]::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 42% 34% at 100% 100%, rgba(114, 80, 42, 0.1), transparent 74%),
+    linear-gradient(to left, rgba(114, 80, 42, 0.055), transparent 18%),
+    linear-gradient(to top, rgba(114, 80, 42, 0.03), transparent 12%);
+}
+
+.book-page--recto[data-wear="3"]::after {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 48% 38% at 100% 100%, rgba(108, 74, 38, 0.145), transparent 75%),
+    radial-gradient(ellipse 28% 22% at 100% 0%, rgba(108, 74, 38, 0.055), transparent 70%),
+    linear-gradient(to left, rgba(108, 74, 38, 0.075), transparent 22%),
+    rgba(116, 84, 46, 0.022);
 }
 
 .book-margin {
@@ -1107,9 +1188,31 @@
   border-color: var(--accent-editorial);
 }
 
-/* Scroll Mode / mobile paragraph row with Genius-style note indicator */
+/* Scroll Mode / mobile paragraph row with derived wear patina and note indicators */
 .scroll-paragraph-row {
   position: relative;
+}
+
+.scroll-paragraph-row[data-wear="1"] > .reader-paragraph {
+  background-image: radial-gradient(
+    ellipse 55% 85% at 0% 50%,
+    rgba(116, 84, 46, 0.045),
+    transparent 76%
+  );
+}
+
+.scroll-paragraph-row[data-wear="2"] > .reader-paragraph {
+  background-image: radial-gradient(
+    ellipse 65% 95% at 0% 50%,
+    rgba(114, 80, 42, 0.078),
+    transparent 80%
+  );
+}
+
+.scroll-paragraph-row[data-wear="3"] > .reader-paragraph {
+  background-image:
+    radial-gradient(ellipse 75% 100% at 0% 50%, rgba(108, 74, 38, 0.115), transparent 82%),
+    linear-gradient(to right, rgba(108, 74, 38, 0.045), transparent 36%);
 }
 
 .scroll-paragraph-row:has(.reader-paragraph--prose)
@@ -1305,6 +1408,20 @@
   padding-bottom: 0.85rem;
   margin-bottom: 1rem;
   border-bottom: 1px solid var(--rule-paper);
+}
+
+.annotation-drawer-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.annotation-drawer-summary {
+  margin: 0;
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--ink-muted);
 }
 
 .annotation-composer-title,

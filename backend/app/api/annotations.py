@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from app.api.auth import CsrfVerifiedSessionDep
-from app.api.styles import StyleOptionResponse
+from app.api.styles import StyleOptionResponse, get_public_read_cache
 from app.application.annotation_service import MAX_ANNOTATIONS_LIMIT, AnnotationService
 from app.core.config import get_settings
 from app.domain.annotations import AnnotationAuthor, AnnotationKind, AnnotationRecord
@@ -124,7 +124,10 @@ def get_annotation_service(request: Request) -> AnnotationService:
             engine = create_async_db_engine(settings.database_url)
             request.app.state.db_engine = engine
 
-        service = AnnotationService(repository=PostgresAnnotationRepository(engine))
+        service = AnnotationService(
+            repository=PostgresAnnotationRepository(engine),
+            cache=get_public_read_cache(request),
+        )
         request.app.state.annotation_service = service
     return service
 

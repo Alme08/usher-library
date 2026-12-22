@@ -6,6 +6,7 @@ import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import { DEFAULT_HANDWRITING_SLUG, DEFAULT_INK_STYLE_SLUG } from "../../lib/api/profile.ts";
 import type { AuthState } from "../auth/useAuth.ts";
 import { CommentThread } from "./CommentThread.tsx";
+import { formatCollectiveSummary } from "./pageWear.ts";
 
 interface AnnotationDrawerProps {
   readonly title: string;
@@ -107,6 +108,8 @@ export function AnnotationDrawer({
     }
   }
 
+  const collectiveSummary = formatCollectiveSummary(annotations);
+
   return (
     <div
       className="annotation-drawer-backdrop"
@@ -126,9 +129,14 @@ export function AnnotationDrawer({
       >
         <div className="annotation-drawer-handle" aria-hidden="true" />
         <header className="annotation-drawer-header">
-          <h2 id="annotation-drawer-title" className="annotation-drawer-title">
-            {title}
-          </h2>
+          <div className="annotation-drawer-heading">
+            <h2 id="annotation-drawer-title" className="annotation-drawer-title">
+              {title}
+            </h2>
+            {collectiveSummary && (
+              <p className="annotation-drawer-summary">{collectiveSummary}</p>
+            )}
+          </div>
           <button
             type="button"
             className="ghost-control ghost-control--paper"

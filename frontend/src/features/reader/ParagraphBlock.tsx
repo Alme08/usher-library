@@ -3,7 +3,7 @@ import type { JSX, MouseEvent } from "react";
 
 import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import type { Paragraph } from "../../lib/api/books.ts";
-import { buildTextSegments } from "../annotations/segments.ts";
+import { buildTextSegments, computeDensityLevel } from "../annotations/segments.ts";
 import { classifyParagraph } from "./paragraphFormat.ts";
 
 interface ParagraphBlockProps {
@@ -46,6 +46,16 @@ export function ParagraphBlock({
       ? buildTextSegments(textSlice, startOffset, annotations)
       : null;
 
+  const collectiveDensity = segments
+    ? computeDensityLevel(
+        new Set(
+          annotations
+            .filter((ann) => ann.start_offset < endOffset && ann.end_offset > startOffset)
+            .map((ann) => ann.author.username),
+        ).size,
+      )
+    : 0;
+
   function handleMarkClick(
     event: MouseEvent<HTMLElement>,
     annotationIds: readonly string[],
@@ -68,6 +78,7 @@ export function ParagraphBlock({
       data-paragraph-position={paragraph.position}
       data-start-offset={startOffset}
       data-end-offset={endOffset}
+      data-collective-density={collectiveDensity >= 2 ? collectiveDensity : undefined}
     >
       {segments
         ? segments.map((segment) => {

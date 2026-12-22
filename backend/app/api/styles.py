@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request, Response, status
@@ -44,6 +44,24 @@ class StyleCatalogResponse(BaseModel):
     paper_textures: list[StyleOptionResponse]
 
 
+def get_public_read_cache(request: Request) -> Any:
+    """Resolve or lazily initialize the shared fail-open ``RedisPublicReadCache``."""
+    cache = getattr(request.app.state, "public_cache", None)
+    if cache is None:
+        from app.infrastructure.public_cache import RedisPublicReadCache
+
+        settings = get_settings()
+        cache = RedisPublicReadCache(
+            redis_url=settings.redis_url,
+            styles_ttl_seconds=settings.styles_cache_ttl_seconds,
+            profile_ttl_seconds=settings.public_profile_cache_ttl_seconds,
+            annotations_ttl_seconds=settings.annotations_cache_ttl_seconds,
+            timeout_seconds=settings.probe_timeout_seconds,
+        )
+        request.app.state.public_cache = cache
+    return cache
+
+
 def get_reader_profile_service(request: Request) -> ReaderProfileService:
     """Resolve or lazily initialize ``ReaderProfileService`` on ``app.state``."""
     service: ReaderProfileService | None = getattr(
@@ -61,7 +79,10 @@ def get_reader_profile_service(request: Request) -> ReaderProfileService:
             engine = create_async_db_engine(settings.database_url)
             request.app.state.db_engine = engine
 
-        service = ReaderProfileService(repository=PostgresProfileRepository(engine))
+        service = ReaderProfileService(
+            repository=PostgresProfileRepository(engine),
+            cache=get_public_read_cache(request),
+        )
         request.app.state.reader_profile_service = service
     return service
 

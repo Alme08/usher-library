@@ -5,6 +5,7 @@ import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import type { BookDetail, ChapterDetail } from "../../lib/api/books.ts";
 import { buildBookPath, buildLibraryPath } from "../../lib/routing.ts";
 import { MarginNotes } from "../annotations/MarginNotes.tsx";
+import { computePageWearForFragments } from "../annotations/pageWear.ts";
 import { AuthControls } from "../auth/AuthControls.tsx";
 import type { AuthState } from "../auth/useAuth.ts";
 import { ParagraphBlock } from "./ParagraphBlock.tsx";
@@ -180,6 +181,13 @@ export function BookSpread({
     : `Page ${spread.left.pageNumber} of ${totalPages}`;
   const highestVisiblePage = spread.right ? spread.right.pageNumber : spread.left.pageNumber;
   const progressPercent = totalPages > 0 ? Math.round((highestVisiblePage / totalPages) * 100) : 0;
+  const versoWear = showMarks
+    ? computePageWearForFragments(spread.left.fragments, annotationsByParagraph)
+    : 0;
+  const rectoWear =
+    showMarks && spread.right
+      ? computePageWearForFragments(spread.right.fragments, annotationsByParagraph)
+      : 0;
 
   return (
     <div className="book-stage">
@@ -231,6 +239,7 @@ export function BookSpread({
           <section
             ref={versoPageRef}
             className="book-page book-page--verso"
+            data-wear={versoWear}
             aria-label={`Page ${spread.left.pageNumber}`}
           >
             <MarginNotes
@@ -273,6 +282,7 @@ export function BookSpread({
           <section
             ref={rectoPageRef}
             className="book-page book-page--recto"
+            data-wear={rectoWear}
             aria-label={spread.right ? `Page ${spread.right.pageNumber}` : "Endleaf"}
           >
             <div className="book-page-column">

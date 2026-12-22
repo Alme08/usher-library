@@ -39,6 +39,9 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
         cache = getattr(application.state, "book_cache", None)
         if cache is not None:
             await cache.close()
+        public_cache = getattr(application.state, "public_cache", None)
+        if public_cache is not None:
+            await public_cache.close()
         engine = getattr(application.state, "db_engine", None)
         if engine is not None:
             await engine.dispose()
