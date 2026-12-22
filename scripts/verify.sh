@@ -551,6 +551,39 @@ stack_check_auth() {
     echo "Auth endpoints (/auth/me=401, /auth/login=302 PKCE S256, Keycloak discovery) verified"
 }
 
+stack_check_styles() {
+    # Verify automatic style seeding and `/api/v1/styles` directly and via Vite proxy.
+    local url="http://localhost:${BACKEND_PORT}/api/v1/styles"
+    local proxy_url="http://localhost:${FRONTEND_PORT}/api/v1/styles"
+    local headers_file="${VERIFY_TMP_DIR}/styles-headers.txt"
+    local body proxy_body
+
+    body="$(curl -fsS -D "${headers_file}" "${url}")" || {
+        echo "ERROR: GET ${url} did not respond with 200" >&2
+        return 1
+    }
+    if ! printf '%s' "${body}" | grep -q '"editorial-italic"' \
+        || ! printf '%s' "${body}" | grep -q '"iron-gall"' \
+        || ! printf '%s' "${body}" | grep -q '"warm-rag"'; then
+        echo "ERROR: GET ${url} did not include expected seeded styles" >&2
+        return 1
+    fi
+    if ! grep -qi "^etag:" "${headers_file}"; then
+        echo "ERROR: GET ${url} did not return an ETag header" >&2
+        return 1
+    fi
+
+    proxy_body="$(curl -fsS "${proxy_url}")" || {
+        echo "ERROR: GET ${proxy_url} did not proxy cleanly to backend" >&2
+        return 1
+    }
+    if ! printf '%s' "${proxy_body}" | grep -q '"aged-parchment"'; then
+        echo "ERROR: GET ${proxy_url} did not return seeded paper textures" >&2
+        return 1
+    fi
+    echo "GET /api/v1/styles (direct + proxy): status=200, seeded styles and ETag verified"
+}
+
 stack_check_port_conflict() {
     # Occupy the verification backend port (18000) using the verification
     # backend image so no extra image is pulled; Compose must fail and
@@ -637,6 +670,10 @@ run_section_stack() {
         stack_teardown
         return 1
     fi
+    if ! stack_check_styles; then
+        stack_teardown
+        return 1
+    fi
 
     # Tear down between the first start and the clean-slate restart check.
     stack_teardown
@@ -659,6 +696,10 @@ run_section_stack() {
         return 1
     fi
     if ! stack_check_auth; then
+        stack_teardown
+        return 1
+    fi
+    if ! stack_check_styles; then
         stack_teardown
         return 1
     fi

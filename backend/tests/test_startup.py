@@ -430,6 +430,16 @@ class TestStartupEntrypoint:
                 "app.core.startup._run_book_ingestion",
                 AsyncMock(return_value=[]),
             ),
+            patch(
+                "app.core.startup._run_style_seeding",
+                AsyncMock(
+                    return_value=type(
+                        "S",
+                        (),
+                        {"handwriting_fonts": 4, "ink_styles": 5, "paper_textures": 4},
+                    )()
+                ),
+            ),
             patch("app.core.startup.os.execvp") as fake_exec,
             patch(
                 "app.core.startup._configure_logging",
@@ -605,6 +615,16 @@ class TestStartupMigrationGuard:
                 "app.core.startup._run_book_ingestion",
                 AsyncMock(return_value=[]),
             ),
+            patch(
+                "app.core.startup._run_style_seeding",
+                AsyncMock(
+                    return_value=type(
+                        "S",
+                        (),
+                        {"handwriting_fonts": 4, "ink_styles": 5, "paper_textures": 4},
+                    )()
+                ),
+            ),
             patch("app.core.startup.os.execvp") as fake_exec,
             patch(
                 "app.core.startup._configure_logging",
@@ -655,6 +675,16 @@ class TestStartupMigrationGuard:
             patch(
                 "app.core.startup._run_book_ingestion",
                 AsyncMock(return_value=[]),
+            ),
+            patch(
+                "app.core.startup._run_style_seeding",
+                AsyncMock(
+                    return_value=type(
+                        "S",
+                        (),
+                        {"handwriting_fonts": 4, "ink_styles": 5, "paper_textures": 4},
+                    )()
+                ),
             ),
             patch("app.core.startup.os.execvp") as fake_exec,
             patch(
@@ -1010,6 +1040,10 @@ class TestStartupBookIngestion:
                 )
             ]
 
+        async def _fake_seed(_settings):
+            events.append("seed_styles")
+            return type("S", (), {"handwriting_fonts": 4, "ink_styles": 5, "paper_textures": 4})()
+
         def _fake_exec(*_args, **_kwargs) -> None:
             events.append("exec")
 
@@ -1019,6 +1053,7 @@ class TestStartupBookIngestion:
             patch("app.core.startup._inspect_db_state", AsyncMock(side_effect=_migrated)),
             patch("app.core.startup._run_alembic_upgrade", _fake_upgrade),
             patch("app.core.startup._run_book_ingestion", AsyncMock(side_effect=_fake_ingest)),
+            patch("app.core.startup._run_style_seeding", AsyncMock(side_effect=_fake_seed)),
             patch("app.core.startup.os.execvp", side_effect=_fake_exec),
             patch("app.core.startup._configure_logging", lambda: None),
             patch("app.core.startup._get_settings_or_cached", lambda: self._settings()),
@@ -1026,7 +1061,31 @@ class TestStartupBookIngestion:
             exit_code = await _amain()
 
         assert exit_code == 0
-        assert events == ["migrate", "ingest", "exec"]
+        assert events == ["migrate", "ingest", "seed_styles", "exec"]
+
+    @pytest.mark.asyncio
+    async def test_style_seeding_failure_aborts_startup_without_exec(self) -> None:
+        async def _migrated(_settings) -> DbState:
+            return DbState(hasAlembicVersion=True, hasUserTables=True)
+
+        with (
+            patch("app.core.startup._probe_postgres_alive", self._ok_probe()),
+            patch("app.core.startup._probe_redis_alive", self._ok_probe()),
+            patch("app.core.startup._inspect_db_state", AsyncMock(side_effect=_migrated)),
+            patch("app.core.startup._run_alembic_upgrade"),
+            patch("app.core.startup._run_book_ingestion", AsyncMock(return_value=[])),
+            patch(
+                "app.core.startup._run_style_seeding",
+                AsyncMock(side_effect=RuntimeError("db connection lost")),
+            ),
+            patch("app.core.startup.os.execvp") as fake_exec,
+            patch("app.core.startup._configure_logging", lambda: None),
+            patch("app.core.startup._get_settings_or_cached", lambda: self._settings()),
+        ):
+            exit_code = await _amain()
+
+        assert exit_code == 6
+        fake_exec.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_content_drift_aborts_startup_without_exec(self) -> None:

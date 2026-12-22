@@ -91,7 +91,12 @@ export function LibraryView({ auth, onNavigate }: LibraryViewProps): JSX.Element
           <h1 className="library-wordmark">{appInfo.name}</h1>
           <p className="library-tagline">{appInfo.tagline}</p>
         </div>
-        <AuthControls auth={auth} returnTo={buildLibraryPath()} surface="desk" />
+        <AuthControls
+          auth={auth}
+          returnTo={buildLibraryPath()}
+          surface="desk"
+          onNavigate={onNavigate}
+        />
       </header>
 
       <main id="library-content" className="library-main">

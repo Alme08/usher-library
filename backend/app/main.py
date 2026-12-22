@@ -18,6 +18,8 @@ from app.api.auth import router as auth_router
 from app.api.books import router as books_router
 from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
+from app.api.styles import router as styles_router
+from app.api.users import router as users_router
 
 
 @asynccontextmanager
@@ -55,6 +57,8 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(books_router)
     application.include_router(auth_router)
+    application.include_router(styles_router)
+    application.include_router(users_router)
     return application
 
 

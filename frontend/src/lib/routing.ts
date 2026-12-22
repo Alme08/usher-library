@@ -8,6 +8,7 @@
 export type AppRoute =
   | { readonly kind: "library" }
   | { readonly kind: "book"; readonly slug: string }
+  | { readonly kind: "profile" }
   | { readonly kind: "not_found"; readonly pathname: string };
 
 export function parseRoute(pathname: string): AppRoute {
@@ -18,6 +19,10 @@ export function parseRoute(pathname: string): AppRoute {
 
   const trimmed = normalized.endsWith("/") ? normalized.slice(0, -1) : normalized;
   const segments = trimmed.split("/").filter(Boolean);
+
+  if (segments.length === 1 && segments[0] === "profile") {
+    return { kind: "profile" };
+  }
 
   if (segments.length === 2 && segments[0] === "books" && segments[1]) {
     try {
@@ -39,4 +44,8 @@ export function buildLibraryPath(): string {
 
 export function buildBookPath(slug: string): string {
   return `/books/${encodeURIComponent(slug)}`;
+}
+
+export function buildProfilePath(): string {
+  return "/profile";
 }

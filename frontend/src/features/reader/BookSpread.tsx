@@ -193,6 +193,7 @@ export function BookSpread({
             auth={auth}
             returnTo={buildBookPath(book.slug)}
             surface="desk"
+            onNavigate={onNavigate}
           />
         </div>
       </header>
@@ -201,6 +202,7 @@ export function BookSpread({
         {spread.left.pageNumber > 1 && <h1 className="visually-hidden">{book.title}</h1>}
         <div
           className="book-spread"
+          data-paper-texture={auth.paperTextureSlug}
           role="region"
           aria-label={`${book.title}, ${pageRangeLabel}`}
         >

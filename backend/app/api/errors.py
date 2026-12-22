@@ -22,6 +22,13 @@ from app.application.book_reading import (
     ChapterNotFoundError,
     DatabaseUnavailableError,
 )
+from app.application.reader_profile_service import (
+    InvalidStyleError,
+    ProfileInfrastructureError,
+    UsernameTakenError,
+    UserNotFoundError,
+)
+from app.domain.reader_profile import ProfileValidationError
 
 logger = logging.getLogger("app.api.errors")
 
@@ -164,6 +171,62 @@ def register_error_handlers(app: FastAPI) -> None:
             status.HTTP_503_SERVICE_UNAVAILABLE,
             code="service_unavailable",
             message="Authentication service is temporarily unavailable.",
+        )
+
+    @app.exception_handler(ProfileValidationError)
+    async def handle_profile_validation_error(
+        _request: Request,
+        exc: ProfileValidationError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="validation_error",
+            message=str(exc),
+        )
+
+    @app.exception_handler(InvalidStyleError)
+    async def handle_invalid_style(
+        _request: Request,
+        exc: InvalidStyleError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="invalid_style",
+            message=str(exc),
+        )
+
+    @app.exception_handler(UsernameTakenError)
+    async def handle_username_taken(
+        _request: Request,
+        _exc: UsernameTakenError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_409_CONFLICT,
+            code="username_taken",
+            message="That username is already taken.",
+        )
+
+    @app.exception_handler(UserNotFoundError)
+    async def handle_user_not_found(
+        _request: Request,
+        _exc: UserNotFoundError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_404_NOT_FOUND,
+            code="user_not_found",
+            message="Reader profile was not found.",
+        )
+
+    @app.exception_handler(ProfileInfrastructureError)
+    async def handle_profile_infrastructure_error(
+        _request: Request,
+        exc: ProfileInfrastructureError,
+    ) -> JSONResponse:
+        logger.error("profile dependency unavailable: %s", exc)
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="service_unavailable",
+            message="Profile service is temporarily unavailable.",
         )
 
     @app.exception_handler(RequestValidationError)

@@ -327,6 +327,20 @@ async def _run_book_ingestion(settings):
     )
 
 
+async def _run_style_seeding(settings):
+    """Seed canonical handwriting, ink, and paper styles idempotently."""
+    from app.application.reader_profile_service import ReaderProfileService
+    from app.infrastructure.database import create_async_db_engine
+    from app.infrastructure.profile_repository import PostgresProfileRepository
+
+    engine = create_async_db_engine(settings.database_url)
+    try:
+        service = ReaderProfileService(repository=PostgresProfileRepository(engine))
+        return await service.seed_styles()
+    finally:
+        await engine.dispose()
+
+
 logger = logging.getLogger("app.core.startup")
 
 
@@ -501,6 +515,19 @@ async def _amain() -> int:
             result.action,
             result.version_number,
         )
+
+    try:
+        seed_summary = await _run_style_seeding(settings)
+    except Exception as exc:  # noqa: BLE001 - fail fast with clear diagnostic
+        logger.error("style seeding failed: %s: %s", type(exc).__name__, exc)
+        return 6
+
+    logger.info(
+        "reference styles seeded: handwriting_fonts=%d ink_styles=%d paper_textures=%d",
+        seed_summary.handwriting_fonts,
+        seed_summary.ink_styles,
+        seed_summary.paper_textures,
+    )
 
     _exec_uvicorn(settings)
     # `os.execvp` does not return on success, so the line below is

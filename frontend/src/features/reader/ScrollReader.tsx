@@ -115,7 +115,7 @@ export function ScrollReader({
   }
 
   return (
-    <div className="scroll-stage">
+    <div className="scroll-stage" data-paper-texture={auth.paperTextureSlug}>
       <a href="#reader-content" className="skip-link">
         Skip to text
       </a>
@@ -143,6 +143,7 @@ export function ScrollReader({
               auth={auth}
               returnTo={buildBookPath(book.slug)}
               surface="paper"
+              onNavigate={onNavigate}
             />
           </div>
         </div>

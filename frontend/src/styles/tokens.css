@@ -8,6 +8,7 @@
   --surface-paper-sticky: rgba(239, 235, 226, 0.95);
   --surface-paper-subtle: #e7e1d5;
   --surface-paper-edge: #d8d0c1;
+  --paper-bg-image: none;
 
   /* Inks (all ratios verified >= 4.5:1 WCAG AA on their target surface) */
   --ink-primary: #1f1d19;
@@ -53,6 +54,93 @@
   /* Focus ring */
   --focus-ring: 2px solid var(--accent-editorial);
   --focus-ring-desk: 2px solid var(--accent-on-desk);
+}
+
+/* Reader-selectable paper textures (all maintain WCAG AA >= 4.5:1 with primary inks) */
+[data-paper-texture="warm-rag"] {
+  --surface-paper: #efebe2;
+  --surface-paper-sticky: rgba(239, 235, 226, 0.95);
+  --surface-paper-subtle: #e7e1d5;
+  --paper-bg-image: none;
+}
+
+[data-paper-texture="aged-parchment"] {
+  --surface-paper: #ebe1cd;
+  --surface-paper-sticky: rgba(235, 225, 205, 0.95);
+  --surface-paper-subtle: #e2d5bc;
+  --paper-bg-image:
+    radial-gradient(circle at 18% 22%, rgba(122, 92, 54, 0.06), transparent 56%),
+    radial-gradient(circle at 82% 78%, rgba(102, 74, 42, 0.065), transparent 60%);
+}
+
+[data-paper-texture="linen-laid"] {
+  --surface-paper: #f2efe9;
+  --surface-paper-sticky: rgba(242, 239, 233, 0.95);
+  --surface-paper-subtle: #e9e4db;
+  --paper-bg-image: repeating-linear-gradient(
+    0deg,
+    rgba(31, 29, 25, 0.028) 0 1px,
+    transparent 1px 22px
+  );
+}
+
+[data-paper-texture="dusky-vellum"] {
+  --surface-paper: #e3dfd7;
+  --surface-paper-sticky: rgba(227, 223, 215, 0.95);
+  --surface-paper-subtle: #d8d3c9;
+  --paper-bg-image: radial-gradient(
+    circle at 50% 0%,
+    rgba(31, 29, 25, 0.045),
+    transparent 68%
+  );
+}
+
+/* Reader-selectable handwriting styles (offline packaged fonts) */
+[data-handwriting-font="editorial-italic"] {
+  font-family: var(--font-literary);
+  font-style: italic;
+}
+
+[data-handwriting-font="copperplate-hand"] {
+  font-family: "Cormorant Garamond", "EB Garamond", Georgia, serif;
+  font-style: italic;
+  letter-spacing: 0.01em;
+}
+
+[data-handwriting-font="quill-script"] {
+  font-family: "Caveat", "EB Garamond", cursive;
+  font-style: normal;
+}
+
+[data-handwriting-font="clerk-hand"] {
+  font-family: "Kalam", "EB Garamond", cursive;
+  font-style: normal;
+}
+
+/* Reader-selectable historical inks (all verified >= 7:1 on every paper texture) */
+[data-ink-style="iron-gall"] {
+  --ink-swatch: #2e261f;
+  color: #2e261f;
+}
+
+[data-ink-style="oxblood"] {
+  --ink-swatch: #6b3438;
+  color: #6b3438;
+}
+
+[data-ink-style="prussian-blue"] {
+  --ink-swatch: #1f3b4d;
+  color: #1f3b4d;
+}
+
+[data-ink-style="slate-graphite"] {
+  --ink-swatch: #3d4043;
+  color: #3d4043;
+}
+
+[data-ink-style="forest-gall"] {
+  --ink-swatch: #274233;
+  color: #274233;
 }
 
 *,
