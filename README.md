@@ -64,7 +64,7 @@ All commands below run from the repository root using `compose.yaml`; they are l
 docker compose exec backend pytest
 
 # Run frontend tests (node --test, inside the frontend container)
-docker compose exec frontend npm test
+docker compose exec frontend pnpm test
 
 # Manual migration cycle (apply / revert / re-apply)
 docker compose exec backend alembic upgrade head
@@ -82,7 +82,7 @@ the remote CI is:
 ```
 
 - `backend` — `ruff check . && pytest -q` inside the backend image.
-- `frontend` — `npm run lint && npm run typecheck && node --test && npm run build`
+- `frontend` — `pnpm run lint && pnpm run typecheck && node --test && pnpm run build`
   inside the frontend image.
 - `database` — disposable PostgreSQL + Redis on a dedicated network,
   with the migration cycle (`alembic upgrade head` →

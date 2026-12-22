@@ -16,6 +16,7 @@
 ## Frontend / Node
 - **TypeScript**: `verbatimModuleSyntax: true` exige `import type` para tipos.
 - **Node 24.21+**: hace strip-types por defecto para `.ts`; no hace falta flag extra en `node --test`.
+- **pnpm en Docker con `USER node`**: fijar `COREPACK_HOME=/usr/local/share/corepack` + `chmod -R a+rX` al preparar `pnpm@10.x` (JS puro; `pnpm@12` intenta descargar un binario nativo extra desde GitHub Releases) y declarar `ignoredBuiltDependencies: [esbuild]` en `pnpm-workspace.yaml` para no ejecutar *postinstall* scripts.
 
 ## Docker / Compose / Keycloak
 - **Imágenes cacheadas**: `docker compose up -d --wait` reutiliza imágenes existentes; tras cambios de `Dockerfile` o código empaquetado, ejecutar `docker compose build --no-cache <service>`.

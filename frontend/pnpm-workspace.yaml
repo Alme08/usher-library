@@ -1,0 +1,4 @@
+# Block dependency lifecycle scripts explicitly (esbuild ships prebuilt platform
+# binaries, so zero third-party install scripts need to execute).
+ignoredBuiltDependencies:
+  - esbuild

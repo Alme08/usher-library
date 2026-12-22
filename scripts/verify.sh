@@ -167,9 +167,9 @@ run_section_backend() {
 run_section_frontend() {
     section "frontend: build image and run lint+typecheck+tests+build"
     docker compose -f "${COMPOSE_FILE}" build frontend || return 1
-    # Include `npm run build` so production compilation is checked on every run.
+    # Include `pnpm run build` so production compilation is checked on every run.
     docker compose -f "${COMPOSE_FILE}" run --rm --no-deps frontend \
-        sh -c "npm run lint && npm run typecheck && node --test && npm run build" \
+        sh -c "pnpm run lint && pnpm run typecheck && node --test && pnpm run build" \
         || return 1
 }
 

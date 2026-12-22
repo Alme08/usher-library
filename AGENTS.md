@@ -37,7 +37,7 @@ Lee únicamente el archivo relevante cuando la tarea toque ese dominio; no cargu
 - **Cambios pequeños, refactors o mantenimiento**: plan breve directo antes de editar, ejecutar y revisar con tests/diff (sin spec formal).
 - **Features de producto o cambios en los límites de abajo**: usa la skill `sdd` (spec ligera y plan en `docs/specs/`).
 - Si descubres un conflicto arquitectónico o falta una decisión: para y pregunta, no lo resuelvas en silencio.
-- Nunca leas ni busques con grep en `dist/`, `node_modules/`, `*.lock`, `package-lock.json`, `*.min.js`. Para dependencias usa `npm ls <paquete>`.
+- Nunca leas ni busques con grep en `dist/`, `node_modules/`, `*.lock`, `pnpm-lock.yaml`, `package-lock.json`, `*.min.js`. Para dependencias usa `pnpm list <paquete>`.
 - Aprendizajes técnicos nuevos y vigentes: una línea en `docs/learnings.md`.
 - Comentarios y docstrings en código/config: en inglés, explicando el *porqué* vigente; sin referencias de proceso (`RF-n`, `spec 00X`, `plan §`, `T5`) ni narración histórica.
 
@@ -46,6 +46,6 @@ Nueva dependencia importante · nuevo servicio de infraestructura · cambio de m
 
 ## Verificación
 - Backend: `cd backend && ruff check . && pytest -q`
-- Frontend: `cd frontend && npm run lint && npm run typecheck && node --test && npm run build`
+- Frontend: `cd frontend && pnpm run lint && pnpm run typecheck && node --test && pnpm run build`
 - Compose: `docker compose up -d --wait`
 - Completa (espejo de CI): `./scripts/verify.sh`
