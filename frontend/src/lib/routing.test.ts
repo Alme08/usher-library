@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildBookPath, buildLibraryPath, buildProfilePath, parseRoute } from "./routing.ts";
+import {
+  buildAdminPath,
+  buildBookPath,
+  buildLibraryPath,
+  buildProfilePath,
+  parseRoute,
+} from "./routing.ts";
 
 test("parseRoute matches root path as library", () => {
   assert.deepEqual(parseRoute("/"), { kind: "library" });
@@ -36,14 +42,17 @@ test("parseRoute returns not_found for unknown or malformed paths", () => {
   });
 });
 
-test("parseRoute matches /profile with optional trailing slash", () => {
+test("parseRoute matches /profile and /admin with optional trailing slash", () => {
   assert.deepEqual(parseRoute("/profile"), { kind: "profile" });
   assert.deepEqual(parseRoute("/profile/"), { kind: "profile" });
+  assert.deepEqual(parseRoute("/admin"), { kind: "admin" });
+  assert.deepEqual(parseRoute("/admin/"), { kind: "admin" });
 });
 
 test("path builders produce clean URLs", () => {
   assert.equal(buildLibraryPath(), "/");
   assert.equal(buildProfilePath(), "/profile");
+  assert.equal(buildAdminPath(), "/admin");
   assert.equal(
     buildBookPath("the-fall-of-the-house-of-usher"),
     "/books/the-fall-of-the-house-of-usher",

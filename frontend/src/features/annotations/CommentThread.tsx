@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, JSX } from "react";
 
+import { AdminApiError, adminApi } from "../../lib/api/admin.ts";
 import { buildLoginUrl } from "../../lib/api/auth.ts";
 import { CommentsApiError, commentsApi } from "../../lib/api/comments.ts";
 import type { CommentItem } from "../../lib/api/comments.ts";
@@ -141,6 +142,25 @@ export function CommentThread({
     }
   }
 
+  async function handleHide(commentId: string): Promise<void> {
+    if (!auth.user || auth.user.role !== "ADMIN" || busyKey) return;
+    setBusyKey(`hide-${commentId}`);
+    setActionError(null);
+    try {
+      await adminApi.setCommentModeration(commentId, "hidden", auth.user.csrf_token);
+      if (editingId === commentId) {
+        setEditingId(null);
+      }
+      await loadComments();
+    } catch (error: unknown) {
+      setActionError(
+        error instanceof AdminApiError ? error.message : "Unable to hide this comment.",
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   const displayedCount = expanded ? comments.length : initialCommentCount;
 
   return (
@@ -186,7 +206,8 @@ export function CommentThread({
             <ul className="comment-list">
               {comments.map((comment) => {
                 const isOwner = auth.user?.username === comment.author.username;
-                const canDelete = isOwner || auth.user?.role === "ADMIN";
+                const isAdmin = auth.user?.role === "ADMIN";
+                const canDelete = isOwner || isAdmin;
                 const isEditing = editingId === comment.id;
                 const inkSlug = comment.author.ink_style?.slug ?? DEFAULT_INK_STYLE_SLUG;
 
@@ -249,6 +270,16 @@ export function CommentThread({
                                   }}
                                 >
                                   Edit
+                                </button>
+                              )}
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  className="annotation-inline-btn"
+                                  onClick={() => void handleHide(comment.id)}
+                                  disabled={busyKey === `hide-${comment.id}`}
+                                >
+                                  {busyKey === `hide-${comment.id}` ? "Hiding…" : "Hide"}
                                 </button>
                               )}
                               {canDelete && (

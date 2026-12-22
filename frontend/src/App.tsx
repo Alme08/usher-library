@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { JSX, MouseEvent } from "react";
 
 import { appInfo } from "./appInfo.ts";
+import { AdminView } from "./features/admin/AdminView.tsx";
 import { useAuth } from "./features/auth/useAuth.ts";
 import { ProfileView } from "./features/profile/ProfileView.tsx";
 import { LibraryView } from "./features/reader/LibraryView.tsx";
@@ -50,6 +51,10 @@ export default function App(): JSX.Element {
 
   if (route.kind === "profile") {
     return <ProfileView auth={auth} onNavigate={navigate} />;
+  }
+
+  if (route.kind === "admin") {
+    return <AdminView auth={auth} onNavigate={navigate} />;
   }
 
   function handleReturnHome(event: MouseEvent<HTMLAnchorElement>): void {

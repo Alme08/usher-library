@@ -9,6 +9,7 @@ export type AppRoute =
   | { readonly kind: "library" }
   | { readonly kind: "book"; readonly slug: string }
   | { readonly kind: "profile" }
+  | { readonly kind: "admin" }
   | { readonly kind: "not_found"; readonly pathname: string };
 
 export function parseRoute(pathname: string): AppRoute {
@@ -22,6 +23,10 @@ export function parseRoute(pathname: string): AppRoute {
 
   if (segments.length === 1 && segments[0] === "profile") {
     return { kind: "profile" };
+  }
+
+  if (segments.length === 1 && segments[0] === "admin") {
+    return { kind: "admin" };
   }
 
   if (segments.length === 2 && segments[0] === "books" && segments[1]) {
@@ -48,4 +53,8 @@ export function buildBookPath(slug: string): string {
 
 export function buildProfilePath(): string {
   return "/profile";
+}
+
+export function buildAdminPath(): string {
+  return "/admin";
 }

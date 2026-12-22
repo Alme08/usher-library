@@ -1,7 +1,7 @@
 import type { JSX, MouseEvent } from "react";
 
 import { buildLoginUrl } from "../../lib/api/auth.ts";
-import { buildProfilePath } from "../../lib/routing.ts";
+import { buildAdminPath, buildProfilePath } from "../../lib/routing.ts";
 import type { AuthState } from "./useAuth.ts";
 
 interface AuthControlsProps {
@@ -33,7 +33,7 @@ export function AuthControls({
       ? "auth-reader-name auth-reader-name--paper"
       : "auth-reader-name";
 
-  function handleProfileClick(event: MouseEvent<HTMLAnchorElement>): void {
+  function handleClientLink(event: MouseEvent<HTMLAnchorElement>, path: string): void {
     if (
       !onNavigate ||
       event.metaKey ||
@@ -45,18 +45,28 @@ export function AuthControls({
       return;
     }
     event.preventDefault();
-    onNavigate(buildProfilePath());
+    onNavigate(path);
   }
 
   if (auth.status === "authenticated" && auth.user) {
     const profileHref = buildProfilePath();
+    const adminHref = buildAdminPath();
     return (
       <div className="auth-controls">
+        {auth.user.role === "ADMIN" && (
+          <a
+            href={adminHref}
+            className={controlClass}
+            onClick={(event) => handleClientLink(event, adminHref)}
+          >
+            Moderation
+          </a>
+        )}
         <a
           href={profileHref}
           className={nameClass}
           title={`${auth.user.display_name} — Reader profile`}
-          onClick={handleProfileClick}
+          onClick={(event) => handleClientLink(event, profileHref)}
         >
           {auth.user.display_name}
         </a>

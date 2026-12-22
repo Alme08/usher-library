@@ -1831,3 +1831,214 @@
     border-bottom: 1px dashed var(--rule-paper-strong);
   }
 }
+
+/* ---------- Editorial Moderation Desk (/admin) ---------- */
+
+.admin-main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 4rem;
+}
+
+.admin-sheet {
+  background-color: var(--surface-paper);
+  background-image: var(--paper-bg-image);
+  color: var(--ink-primary);
+  border: 1px solid var(--surface-paper-edge);
+  box-shadow: var(--shadow-book);
+  border-radius: 2px;
+  padding: 2.25rem 2.5rem;
+}
+
+.admin-sheet-header {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rule-paper);
+}
+
+.admin-title {
+  margin: 0 0 0.35rem;
+  font-size: 1.85rem;
+  font-weight: 500;
+}
+
+.admin-subtitle {
+  margin: 0;
+  font-size: 1.02rem;
+  font-style: italic;
+  color: var(--ink-secondary);
+}
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--rule-paper);
+  padding-bottom: 0.75rem;
+}
+
+.admin-tab {
+  padding: 0.42rem 0.95rem;
+  font-size: 0.98rem;
+  color: var(--ink-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+
+.admin-tab:hover {
+  color: var(--ink-primary);
+  border-color: var(--rule-paper);
+}
+
+.admin-tab--active {
+  color: var(--surface-paper);
+  background-color: var(--accent-editorial);
+  border-color: var(--accent-editorial);
+}
+
+.admin-reason-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 1.15rem;
+}
+
+.admin-reason-label,
+.admin-filter-label {
+  font-size: 0.9rem;
+  color: var(--ink-secondary);
+}
+
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.admin-search-input {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+}
+
+.admin-select {
+  padding: 0.45rem 0.7rem;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: var(--ink-primary);
+  background-color: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--rule-paper-strong);
+  border-radius: 2px;
+}
+
+.admin-count {
+  margin-left: auto;
+  font-size: 0.9rem;
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.admin-empty {
+  margin: 1.25rem 0;
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.admin-record-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.admin-record {
+  padding: 1rem 1.15rem;
+  background-color: rgba(255, 255, 255, 0.36);
+  border: 1px solid var(--rule-paper);
+  border-radius: 2px;
+}
+
+.admin-record-head,
+.admin-record-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.admin-record-head {
+  margin-bottom: 0.55rem;
+}
+
+.admin-record-author,
+.admin-audit-action {
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.admin-self-tag {
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.admin-badges {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+
+.admin-badge {
+  padding: 0.12rem 0.5rem;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+  border: 1px solid var(--rule-paper-strong);
+  border-radius: 2px;
+}
+
+.admin-badge--warn {
+  color: #6b1d22;
+  border-color: rgba(107, 29, 34, 0.45);
+  background-color: rgba(107, 29, 34, 0.08);
+}
+
+.admin-record-body {
+  margin: 0.45rem 0 0.7rem;
+  line-height: 1.56;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.admin-timestamp,
+.admin-audit-meta,
+.admin-audit-details {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+.admin-audit-meta,
+.admin-audit-details {
+  margin: 0.25rem 0 0;
+  overflow-wrap: break-word;
+}
+
+.admin-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule-paper);
+}
+
+@media (max-width: 640px) {
+  .admin-sheet {
+    padding: 1.5rem 1.15rem;
+  }
+}

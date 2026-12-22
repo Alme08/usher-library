@@ -168,6 +168,16 @@ async def require_csrf(
 CsrfVerifiedSessionDep = Annotated[ResolvedSession, Depends(require_csrf)]
 
 
+async def require_admin_csrf(resolved: CsrfVerifiedSessionDep) -> ResolvedSession:
+    """Require both CSRF verification and an active application ``ADMIN`` role."""
+    if not is_admin_user(resolved.user):
+        raise ForbiddenError("Administrator privileges are required.")
+    return resolved
+
+
+AdminCsrfSessionDep = Annotated[ResolvedSession, Depends(require_admin_csrf)]
+
+
 @router.get("/login")
 async def login(
     service: AuthServiceDep,

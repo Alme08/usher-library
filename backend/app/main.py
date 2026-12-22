@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.admin import router as admin_router
 from app.api.annotations import router as annotations_router
 from app.api.auth import router as auth_router
 from app.api.books import router as books_router
@@ -66,6 +67,7 @@ def create_app() -> FastAPI:
     application.include_router(users_router)
     application.include_router(annotations_router)
     application.include_router(comments_router)
+    application.include_router(admin_router)
     return application
 
 

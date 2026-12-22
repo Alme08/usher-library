@@ -32,6 +32,7 @@ from app.application.comment_service import (
     CommentInfrastructureError,
     CommentNotFoundError,
 )
+from app.application.moderation_service import ModerationInfrastructureError
 from app.application.reader_profile_service import (
     InvalidStyleError,
     ProfileInfrastructureError,
@@ -40,6 +41,7 @@ from app.application.reader_profile_service import (
 )
 from app.domain.annotations import AnnotationValidationError
 from app.domain.comments import CommentValidationError
+from app.domain.moderation import ModerationGuardrailError, ModerationValidationError
 from app.domain.reader_profile import ProfileValidationError
 
 logger = logging.getLogger("app.api.errors")
@@ -329,6 +331,40 @@ def register_error_handlers(app: FastAPI) -> None:
             status.HTTP_503_SERVICE_UNAVAILABLE,
             code="service_unavailable",
             message="Comment service is temporarily unavailable.",
+        )
+
+    @app.exception_handler(ModerationValidationError)
+    async def handle_moderation_validation_error(
+        _request: Request,
+        exc: ModerationValidationError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="validation_error",
+            message=str(exc),
+        )
+
+    @app.exception_handler(ModerationGuardrailError)
+    async def handle_moderation_guardrail_error(
+        _request: Request,
+        exc: ModerationGuardrailError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_409_CONFLICT,
+            code="moderation_guardrail",
+            message=str(exc),
+        )
+
+    @app.exception_handler(ModerationInfrastructureError)
+    async def handle_moderation_infrastructure_error(
+        _request: Request,
+        exc: ModerationInfrastructureError,
+    ) -> JSONResponse:
+        logger.error("moderation dependency unavailable: %s", exc)
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="service_unavailable",
+            message="Moderation service is temporarily unavailable.",
         )
 
     @app.exception_handler(RequestValidationError)
