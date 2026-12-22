@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
-from app.api.auth import CsrfVerifiedSessionDep
+from app.api.auth import CommentsRateLimitDep, CsrfVerifiedSessionDep
 from app.api.styles import StyleOptionResponse, get_public_read_cache
 from app.application.comment_service import CommentService
 from app.core.config import get_settings
@@ -140,6 +140,7 @@ async def create_comment(
     body: CreateCommentRequest,
     resolved: CsrfVerifiedSessionDep,
     service: CommentServiceDep,
+    _rate_limit: CommentsRateLimitDep,
 ) -> JSONResponse:
     """Create a direct comment on an active annotation."""
     created = await service.create_comment(

@@ -13,6 +13,7 @@ protected application endpoints.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 from uuid import UUID
 
@@ -20,6 +21,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
+from app.api.rate_limit import RateLimiterDep, enforce_ip_rate_limit, enforce_rate_limit
 from app.application.auth_service import (
     AuthenticationFailedError,
     AuthService,
@@ -36,6 +38,7 @@ from app.domain.auth import (
     is_allowed_origin,
     verify_csrf_token,
 )
+from app.domain.rate_limit import RateLimitScope
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -178,9 +181,67 @@ async def require_admin_csrf(resolved: CsrfVerifiedSessionDep) -> ResolvedSessio
 AdminCsrfSessionDep = Annotated[ResolvedSession, Depends(require_admin_csrf)]
 
 
+async def require_auth_rate_limit(
+    request: Request,
+    limiter: RateLimiterDep,
+    settings: AuthSettingsDep,
+) -> None:
+    """Apply IP-keyed fail-closed rate limiting on OIDC login and callback endpoints."""
+    await enforce_ip_rate_limit(
+        request=request,
+        limiter=limiter,
+        settings=settings,
+        scope="auth",
+    )
+
+
+AuthRateLimitDep = Annotated[None, Depends(require_auth_rate_limit)]
+
+
+def make_user_rate_limit_dep(scope: RateLimitScope) -> Callable[..., Awaitable[None]]:
+    """Build a CSRF-authenticated, user-keyed rate-limit dependency for ``scope``."""
+
+    async def _dependency(
+        resolved: CsrfVerifiedSessionDep,
+        limiter: RateLimiterDep,
+        settings: AuthSettingsDep,
+    ) -> None:
+        await enforce_rate_limit(
+            limiter=limiter,
+            settings=settings,
+            scope=scope,
+            subject=str(resolved.user.id),
+        )
+
+    return _dependency
+
+
+AnnotationsRateLimitDep = Annotated[None, Depends(make_user_rate_limit_dep("annotations"))]
+CommentsRateLimitDep = Annotated[None, Depends(make_user_rate_limit_dep("comments"))]
+ProfileRateLimitDep = Annotated[None, Depends(make_user_rate_limit_dep("profile"))]
+
+
+async def require_admin_rate_limit(
+    resolved: AdminCsrfSessionDep,
+    limiter: RateLimiterDep,
+    settings: AuthSettingsDep,
+) -> None:
+    """Apply user-keyed fail-closed rate limiting on ADMIN moderation mutations."""
+    await enforce_rate_limit(
+        limiter=limiter,
+        settings=settings,
+        scope="admin",
+        subject=str(resolved.user.id),
+    )
+
+
+AdminRateLimitDep = Annotated[None, Depends(require_admin_rate_limit)]
+
+
 @router.get("/login")
 async def login(
     service: AuthServiceDep,
+    _rate_limit: AuthRateLimitDep,
     return_to: Annotated[str | None, Query()] = None,
 ) -> RedirectResponse:
     """Start OIDC Authorization Code + PKCE (S256) login and redirect to Keycloak."""
@@ -197,6 +258,7 @@ async def callback(
     request: Request,
     service: AuthServiceDep,
     settings: AuthSettingsDep,
+    _rate_limit: AuthRateLimitDep,
     code: Annotated[str | None, Query()] = None,
     state: Annotated[str | None, Query()] = None,
     error: Annotated[str | None, Query()] = None,

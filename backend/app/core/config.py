@@ -93,6 +93,16 @@ class Settings(BaseSettings):
     oidc_login_state_ttl_seconds: int = Field(default=300, ge=30)
     oidc_timeout_seconds: float = Field(default=5.0, gt=0.0)
 
+    # --- Rate limiting & reverse-proxy hardening ---
+    rate_limit_enabled: bool = Field(default=True)
+    rate_limit_window_seconds: int = Field(default=60, ge=1)
+    rate_limit_auth_max: int = Field(default=20, ge=1)
+    rate_limit_annotations_max: int = Field(default=30, ge=1)
+    rate_limit_comments_max: int = Field(default=20, ge=1)
+    rate_limit_profile_max: int = Field(default=10, ge=1)
+    rate_limit_admin_max: int = Field(default=60, ge=1)
+    trust_proxy_headers: bool = Field(default=False)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

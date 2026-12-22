@@ -505,7 +505,11 @@ def _make_harness():
     now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
     store = _InMemoryModerationStore()
     sessions = _MemSessionStore(store)
-    settings = Settings(app_origin="http://localhost:5173", session_cookie_secure=False)
+    settings = Settings(
+        app_origin="http://localhost:5173",
+        session_cookie_secure=False,
+        rate_limit_enabled=False,
+    )
     auth_service = AuthService(
         user_repository=_AuthUsersAdapter(store),
         session_store=sessions,

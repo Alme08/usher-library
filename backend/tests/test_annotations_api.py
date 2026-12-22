@@ -326,7 +326,11 @@ def _make_harness(*, fail_db: bool = False):
     now = datetime(2026, 12, 21, 14, 0, tzinfo=UTC)
     store = _InMemoryAnnotationStore(fail=fail_db)
     sessions = _MemorySessionStore()
-    settings = Settings(app_origin="http://localhost:5173", session_cookie_secure=False)
+    settings = Settings(
+        app_origin="http://localhost:5173",
+        session_cookie_secure=False,
+        rate_limit_enabled=False,
+    )
     auth_service = AuthService(
         user_repository=_AuthUserAdapter(store),
         session_store=sessions,

@@ -21,6 +21,7 @@ from app.api.books import router as books_router
 from app.api.comments import router as comments_router
 from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
+from app.api.middleware import SecurityAndObservabilityMiddleware
 from app.api.styles import router as styles_router
 from app.api.users import router as users_router
 
@@ -43,6 +44,9 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
         public_cache = getattr(application.state, "public_cache", None)
         if public_cache is not None:
             await public_cache.close()
+        rate_limiter = getattr(application.state, "rate_limiter", None)
+        if rate_limiter is not None:
+            await rate_limiter.close()
         engine = getattr(application.state, "db_engine", None)
         if engine is not None:
             await engine.dispose()
@@ -59,6 +63,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         lifespan=_lifespan,
     )
+    application.add_middleware(SecurityAndObservabilityMiddleware)
     register_error_handlers(application)
     application.include_router(health_router)
     application.include_router(books_router)

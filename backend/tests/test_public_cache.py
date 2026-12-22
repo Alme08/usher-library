@@ -578,7 +578,11 @@ def _make_harness():
     ann_repo = _MemoryAnnotationsAndCommentsRepo(profile_repo.users, paragraph_id)
 
     sessions = _MemSessionStore()
-    settings = Settings(app_origin="http://localhost:5173", session_cookie_secure=False)
+    settings = Settings(
+        app_origin="http://localhost:5173",
+        session_cookie_secure=False,
+        rate_limit_enabled=False,
+    )
     auth_service = AuthService(
         user_repository=_AuthUsersAdapter(profile_repo.users),
         session_store=sessions,

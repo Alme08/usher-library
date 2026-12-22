@@ -244,6 +244,7 @@ def _make_harness(
         session_cookie_secure=cookie_secure,
         session_idle_timeout_seconds=1800,
         session_absolute_timeout_seconds=7200,
+        rate_limit_enabled=False,
     )
     user_repo = users or _InMemoryUserRepo()
     session_store = sessions or _InMemorySessionStore()

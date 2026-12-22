@@ -1,0 +1,152 @@
+# Usher Library — Production Docker Compose topology behind Caddy.
+#
+# Usage (after configuring real secrets and public hostnames in `.env`):
+#   docker compose -f compose.prod.yaml up -d --build --wait
+#
+# Only Caddy publishes host ports (80/443). PostgreSQL, Redis, FastAPI, and
+# Keycloak stay isolated on the private `usher_net` bridge network.
+
+name: usher-library-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-usher_library}
+      POSTGRES_USER: ${POSTGRES_USER:-usher}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - usher_net
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "pg_isready -U $${POSTGRES_USER:-usher} -d $${POSTGRES_DB:-usher_library}"
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - usher_net
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "redis-cli ping | grep -q PONG"
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD must be set}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME: ${KEYCLOAK_SITE_ADDRESS:-auth.example.com}
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./infra/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - keycloak_data:/opt/keycloak/data
+    networks:
+      - usher_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "bash -c 'exec 3<>/dev/tcp/localhost/8080'"
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      BACKEND_HOST: 0.0.0.0
+      BACKEND_PORT: 8000
+      CONTENT_DIR: /app/content
+      APP_ORIGIN: ${APP_ORIGIN:?APP_ORIGIN must be set}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-usher-library}
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:?KEYCLOAK_PUBLIC_URL must be set}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-usher-library-backend}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?KEYCLOAK_CLIENT_SECRET must be set}
+      SESSION_COOKIE_SECURE: "true"
+      TRUST_PROXY_HEADERS: "true"
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      RATE_LIMIT_AUTH_MAX: ${RATE_LIMIT_AUTH_MAX:-20}
+      RATE_LIMIT_ANNOTATIONS_MAX: ${RATE_LIMIT_ANNOTATIONS_MAX:-30}
+      RATE_LIMIT_COMMENTS_MAX: ${RATE_LIMIT_COMMENTS_MAX:-20}
+      RATE_LIMIT_PROFILE_MAX: ${RATE_LIMIT_PROFILE_MAX:-10}
+      RATE_LIMIT_ADMIN_MAX: ${RATE_LIMIT_ADMIN_MAX:-60}
+    volumes:
+      - ./content:/app/content:ro
+    networks:
+      - usher_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "curl -fsS http://localhost:8000/health >/dev/null || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  caddy:
+    build:
+      context: .
+      dockerfile: infra/caddy/Dockerfile
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS must be set}
+      KEYCLOAK_SITE_ADDRESS: ${KEYCLOAK_SITE_ADDRESS:-auth.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - usher_net
+    depends_on:
+      backend:
+        condition: service_healthy
+
+networks:
+  usher_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  keycloak_data:
+  caddy_data:
+  caddy_config:

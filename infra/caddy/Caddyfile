@@ -1,0 +1,53 @@
+# Usher Library — Production edge reverse proxy and static frontend server.
+#
+# Set SITE_ADDRESS to your public domain (e.g. usher.example.com) for automatic
+# HTTPS via Let's Encrypt, and KEYCLOAK_SITE_ADDRESS to the Keycloak hostname
+# (e.g. auth.example.com). Defaults allow offline `caddy validate` checks.
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		-Server
+	}
+
+	@backend path /api/* /auth/* /health
+	handle @backend {
+		reverse_proxy backend:8000 {
+			# Overwrite X-Forwarded-For with the verified TCP peer IP so clients
+			# cannot spoof IP-keyed auth rate limits.
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	handle {
+		root * /srv/www
+		@immutable_assets path /assets/*
+		header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$KEYCLOAK_SITE_ADDRESS::8443} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy keycloak:8080 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

@@ -171,6 +171,13 @@ run_section_frontend() {
     docker compose -f "${COMPOSE_FILE}" run --rm --no-deps frontend \
         sh -c "pnpm run lint && pnpm run typecheck && node --test && pnpm run build" \
         || return 1
+
+    # Validate production Compose topology and multi-stage Caddy edge image
+    # (includes `caddy validate` on infra/caddy/Caddyfile).
+    docker compose --env-file "${REPO_ROOT}/.env.example" \
+        -f "${REPO_ROOT}/compose.prod.yaml" config -q || return 1
+    docker build -f "${REPO_ROOT}/infra/caddy/Dockerfile" \
+        -t usher-library-caddy-verify "${REPO_ROOT}" || return 1
 }
 
 run_section_database() {

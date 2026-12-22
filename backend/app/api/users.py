@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
-from app.api.auth import CsrfVerifiedSessionDep, CurrentUserDep
+from app.api.auth import CsrfVerifiedSessionDep, CurrentUserDep, ProfileRateLimitDep
 from app.api.styles import ReaderProfileServiceDep, StyleOptionResponse
 from app.application.reader_profile_service import UNSET, ProfileUpdate
 from app.domain.auth import UserRole, UserStatus
@@ -130,6 +130,7 @@ async def update_my_profile(
     body: UpdateMyProfileRequest,
     resolved: CsrfVerifiedSessionDep,
     service: ReaderProfileServiceDep,
+    _rate_limit: ProfileRateLimitDep,
 ) -> JSONResponse:
     """Update the authenticated reader's identity and style preferences (CSRF protected)."""
     provided = body.model_fields_set

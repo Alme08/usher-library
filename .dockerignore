@@ -1,0 +1,15 @@
+# Root Docker build ignore list (used by multi-stage production edge build).
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.verify-stack
+backend
+docs
+scripts
+frontend/node_modules
+frontend/dist
+frontend/.vite
+**/__pycache__
+**/*.pyc

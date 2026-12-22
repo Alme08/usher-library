@@ -43,6 +43,10 @@ from app.domain.annotations import AnnotationValidationError
 from app.domain.comments import CommentValidationError
 from app.domain.moderation import ModerationGuardrailError, ModerationValidationError
 from app.domain.reader_profile import ProfileValidationError
+from app.infrastructure.rate_limiter import (
+    RateLimitExceededError,
+    RateLimitInfrastructureError,
+)
 
 logger = logging.getLogger("app.api.errors")
 
@@ -365,6 +369,31 @@ def register_error_handlers(app: FastAPI) -> None:
             status.HTTP_503_SERVICE_UNAVAILABLE,
             code="service_unavailable",
             message="Moderation service is temporarily unavailable.",
+        )
+
+    @app.exception_handler(RateLimitExceededError)
+    async def handle_rate_limit_exceeded(
+        _request: Request,
+        exc: RateLimitExceededError,
+    ) -> JSONResponse:
+        response = error_response(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            code="rate_limit_exceeded",
+            message=str(exc),
+        )
+        response.headers["Retry-After"] = str(exc.retry_after_seconds)
+        return response
+
+    @app.exception_handler(RateLimitInfrastructureError)
+    async def handle_rate_limit_infrastructure_error(
+        _request: Request,
+        exc: RateLimitInfrastructureError,
+    ) -> JSONResponse:
+        logger.error("rate limit dependency unavailable: %s", exc)
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="service_unavailable",
+            message="Rate limiting service is temporarily unavailable.",
         )
 
     @app.exception_handler(RequestValidationError)

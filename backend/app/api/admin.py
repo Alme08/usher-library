@@ -10,7 +10,7 @@ from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
-from app.api.auth import AdminCsrfSessionDep, AdminUserDep
+from app.api.auth import AdminCsrfSessionDep, AdminRateLimitDep, AdminUserDep
 from app.api.styles import get_public_read_cache
 from app.application.moderation_service import ModerationService
 from app.core.config import get_settings
@@ -291,6 +291,7 @@ async def moderate_comment(
     body: ModerateCommentRequest,
     resolved: AdminCsrfSessionDep,
     service: ModerationServiceDep,
+    _rate_limit: AdminRateLimitDep,
 ) -> JSONResponse:
     """Hide or restore an active comment with audit logging."""
     updated = await service.set_comment_moderation_status(
@@ -325,6 +326,7 @@ async def admin_delete_annotation(
     annotation_id: UUID,
     resolved: AdminCsrfSessionDep,
     service: ModerationServiceDep,
+    _rate_limit: AdminRateLimitDep,
     body: Annotated[AdminDeleteAnnotationRequest | None, Body()] = None,
 ) -> JSONResponse:
     """Soft-delete an active annotation from the moderation panel."""
@@ -369,6 +371,7 @@ async def update_user_status(
     body: UpdateUserStatusRequest,
     resolved: AdminCsrfSessionDep,
     service: ModerationServiceDep,
+    _rate_limit: AdminRateLimitDep,
 ) -> JSONResponse:
     """Suspend (revoking sessions) or reactivate an application user."""
     updated = await service.set_user_status(
@@ -386,6 +389,7 @@ async def update_user_role(
     body: UpdateUserRoleRequest,
     resolved: AdminCsrfSessionDep,
     service: ModerationServiceDep,
+    _rate_limit: AdminRateLimitDep,
 ) -> JSONResponse:
     """Change an application user's role between READER and ADMIN."""
     updated = await service.set_user_role(

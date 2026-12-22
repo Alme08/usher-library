@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
-from app.api.auth import CsrfVerifiedSessionDep
+from app.api.auth import AnnotationsRateLimitDep, CsrfVerifiedSessionDep
 from app.api.styles import StyleOptionResponse, get_public_read_cache
 from app.application.annotation_service import MAX_ANNOTATIONS_LIMIT, AnnotationService
 from app.core.config import get_settings
@@ -167,6 +167,7 @@ async def create_annotation(
     body: CreateAnnotationRequest,
     resolved: CsrfVerifiedSessionDep,
     service: AnnotationServiceDep,
+    _rate_limit: AnnotationsRateLimitDep,
 ) -> JSONResponse:
     """Create a highlight or note anchored to canonical UTF-16 paragraph offsets."""
     created = await service.create_annotation(
