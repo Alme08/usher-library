@@ -51,6 +51,7 @@ class AnnotationRecord:
     created_at: datetime
     updated_at: datetime
     author: AnnotationAuthor
+    comment_count: int = 0
 
 
 def utf16_length(text: str) -> int:

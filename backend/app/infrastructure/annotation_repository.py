@@ -70,9 +70,38 @@ def _style_option(row: Any, prefix: str) -> StyleOption | None:
     )
 
 
+def _comment_counts_subquery() -> sa.Subquery:
+    from app.infrastructure.comment_repository import comments_table
+
+    comment_authors = users_table.alias("comment_authors")
+    return (
+        sa.select(
+            comments_table.c.annotation_id.label("annotation_id"),
+            sa.func.count(comments_table.c.id).label("comment_count"),
+        )
+        .select_from(
+            comments_table.join(
+                comment_authors,
+                comments_table.c.user_id == comment_authors.c.id,
+            )
+        )
+        .where(
+            sa.and_(
+                comments_table.c.parent_comment_id.is_(None),
+                comments_table.c.deleted_at.is_(None),
+                comments_table.c.moderation_status == "visible",
+                comment_authors.c.status == "active",
+            )
+        )
+        .group_by(comments_table.c.annotation_id)
+        .subquery("comment_counts")
+    )
+
+
 def _annotation_select() -> sa.Select[Any]:
     hf = handwriting_fonts_table.alias("hf")
     ink = ink_styles_table.alias("ink")
+    counts = _comment_counts_subquery()
     return (
         sa.select(
             annotations_table.c.id,
@@ -95,11 +124,13 @@ def _annotation_select() -> sa.Select[Any]:
             ink.c.slug.label("ink_slug"),
             ink.c.display_name.label("ink_display_name"),
             ink.c.asset_path.label("ink_asset_path"),
+            sa.func.coalesce(counts.c.comment_count, 0).label("comment_count"),
         )
         .select_from(
             annotations_table.join(users_table, annotations_table.c.user_id == users_table.c.id)
             .outerjoin(hf, users_table.c.handwriting_font_id == hf.c.id)
             .outerjoin(ink, users_table.c.ink_style_id == ink.c.id)
+            .outerjoin(counts, annotations_table.c.id == counts.c.annotation_id)
         )
     )
 
@@ -121,6 +152,7 @@ def _row_to_record(row: Any) -> AnnotationRecord:
             handwriting_font=_style_option(row, "hf"),
             ink_style=_style_option(row, "ink"),
         ),
+        comment_count=int(getattr(row, "comment_count", 0) or 0),
     )
 
 
@@ -176,6 +208,7 @@ class PostgresAnnotationRepository:
 
                 hf = handwriting_fonts_table.alias("hf")
                 ink = ink_styles_table.alias("ink")
+                counts = _comment_counts_subquery()
                 conditions = [
                     paragraphs_table.c.chapter_id == chapter_row.id,
                     annotations_table.c.deleted_at.is_(None),
@@ -206,6 +239,7 @@ class PostgresAnnotationRepository:
                         ink.c.slug.label("ink_slug"),
                         ink.c.display_name.label("ink_display_name"),
                         ink.c.asset_path.label("ink_asset_path"),
+                        sa.func.coalesce(counts.c.comment_count, 0).label("comment_count"),
                     )
                     .select_from(
                         annotations_table.join(
@@ -215,6 +249,7 @@ class PostgresAnnotationRepository:
                         .join(users_table, annotations_table.c.user_id == users_table.c.id)
                         .outerjoin(hf, users_table.c.handwriting_font_id == hf.c.id)
                         .outerjoin(ink, users_table.c.ink_style_id == ink.c.id)
+                        .outerjoin(counts, annotations_table.c.id == counts.c.annotation_id)
                     )
                     .where(sa.and_(*conditions))
                     .order_by(

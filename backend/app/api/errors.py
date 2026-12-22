@@ -28,6 +28,10 @@ from app.application.book_reading import (
     ChapterNotFoundError,
     DatabaseUnavailableError,
 )
+from app.application.comment_service import (
+    CommentInfrastructureError,
+    CommentNotFoundError,
+)
 from app.application.reader_profile_service import (
     InvalidStyleError,
     ProfileInfrastructureError,
@@ -35,6 +39,7 @@ from app.application.reader_profile_service import (
     UserNotFoundError,
 )
 from app.domain.annotations import AnnotationValidationError
+from app.domain.comments import CommentValidationError
 from app.domain.reader_profile import ProfileValidationError
 
 logger = logging.getLogger("app.api.errors")
@@ -290,6 +295,40 @@ def register_error_handlers(app: FastAPI) -> None:
             status.HTTP_503_SERVICE_UNAVAILABLE,
             code="service_unavailable",
             message="Annotation service is temporarily unavailable.",
+        )
+
+    @app.exception_handler(CommentValidationError)
+    async def handle_comment_validation_error(
+        _request: Request,
+        exc: CommentValidationError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="validation_error",
+            message=str(exc),
+        )
+
+    @app.exception_handler(CommentNotFoundError)
+    async def handle_comment_not_found(
+        _request: Request,
+        _exc: CommentNotFoundError,
+    ) -> JSONResponse:
+        return error_response(
+            status.HTTP_404_NOT_FOUND,
+            code="comment_not_found",
+            message="The requested comment was not found.",
+        )
+
+    @app.exception_handler(CommentInfrastructureError)
+    async def handle_comment_infrastructure_error(
+        _request: Request,
+        exc: CommentInfrastructureError,
+    ) -> JSONResponse:
+        logger.error("comment dependency unavailable: %s", exc)
+        return error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="service_unavailable",
+            message="Comment service is temporarily unavailable.",
         )
 
     @app.exception_handler(RequestValidationError)

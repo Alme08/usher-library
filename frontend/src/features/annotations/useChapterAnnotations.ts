@@ -27,6 +27,7 @@ export interface ChapterAnnotationsState {
     csrfToken: string,
   ) => Promise<AnnotationItem>;
   readonly deleteAnnotation: (annotationId: string, csrfToken: string) => Promise<void>;
+  readonly setAnnotationCommentCount: (annotationId: string, nextCount: number) => void;
 }
 
 /**
@@ -150,6 +151,16 @@ export function useChapterAnnotations(
     [],
   );
 
+  const setAnnotationCommentCount = useCallback((annotationId: string, nextCount: number) => {
+    setAnnotations((prev) =>
+      prev.map((item) =>
+        item.id === annotationId && item.comment_count !== nextCount
+          ? { ...item, comment_count: nextCount }
+          : item,
+      ),
+    );
+  }, []);
+
   return {
     annotations,
     annotationsByParagraph,
@@ -159,5 +170,6 @@ export function useChapterAnnotations(
     createNote,
     updateNote,
     deleteAnnotation,
+    setAnnotationCommentCount,
   };
 }

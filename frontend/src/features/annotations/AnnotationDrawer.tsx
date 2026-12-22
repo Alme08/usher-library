@@ -5,11 +5,13 @@ import { AnnotationsApiError } from "../../lib/api/annotations.ts";
 import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import { DEFAULT_HANDWRITING_SLUG, DEFAULT_INK_STYLE_SLUG } from "../../lib/api/profile.ts";
 import type { AuthState } from "../auth/useAuth.ts";
+import { CommentThread } from "./CommentThread.tsx";
 
 interface AnnotationDrawerProps {
   readonly title: string;
   readonly annotations: readonly AnnotationItem[];
   readonly auth: AuthState;
+  readonly returnTo: string;
   readonly onClose: () => void;
   readonly onUpdateNote: (
     annotationId: string,
@@ -17,6 +19,7 @@ interface AnnotationDrawerProps {
     csrfToken: string,
   ) => Promise<AnnotationItem>;
   readonly onDeleteAnnotation: (annotationId: string, csrfToken: string) => Promise<void>;
+  readonly onCommentCountChange: (annotationId: string, nextCount: number) => void;
 }
 
 const MAX_NOTE_LENGTH = 2000;
@@ -29,9 +32,11 @@ export function AnnotationDrawer({
   title,
   annotations,
   auth,
+  returnTo,
   onClose,
   onUpdateNote,
   onDeleteAnnotation,
+  onCommentCountChange,
 }: AnnotationDrawerProps): JSX.Element {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftBody, setDraftBody] = useState("");
@@ -234,6 +239,15 @@ export function AnnotationDrawer({
                       </div>
                     )}
                   </footer>
+
+                  <CommentThread
+                    annotationId={item.id}
+                    initialCommentCount={item.comment_count ?? 0}
+                    defaultExpanded={annotations.length === 1}
+                    auth={auth}
+                    returnTo={returnTo}
+                    onCommentCountChange={onCommentCountChange}
+                  />
                 </article>
               );
             })

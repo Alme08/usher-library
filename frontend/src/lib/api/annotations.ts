@@ -25,6 +25,7 @@ export interface AnnotationItem {
   readonly created_at: string;
   readonly updated_at: string;
   readonly author: AnnotationAuthor;
+  readonly comment_count?: number;
 }
 
 export interface CreateAnnotationInput {

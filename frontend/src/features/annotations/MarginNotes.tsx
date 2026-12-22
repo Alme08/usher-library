@@ -110,7 +110,16 @@ export function MarginNotes({
               >
                 {note.body}
               </span>
-              <span className="margin-note-author">— {note.author.display_name}</span>
+              <span className="margin-note-author">
+                — {note.author.display_name}
+                {(note.comment_count ?? 0) > 0 && (
+                  <span className="margin-note-replies">
+                    {" "}
+                    · {note.comment_count}{" "}
+                    {note.comment_count === 1 ? "comment" : "comments"}
+                  </span>
+                )}
+              </span>
             </button>
 
             {cluster.overflowCount > 0 && (

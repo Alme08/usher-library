@@ -160,7 +160,16 @@ function ScrollParagraphRow({
                   >
                     {leadNote.body}
                   </span>
-                  <span className="margin-note-author">— {leadNote.author.display_name}</span>
+                  <span className="margin-note-author">
+                    — {leadNote.author.display_name}
+                    {(leadNote.comment_count ?? 0) > 0 && (
+                      <span className="margin-note-replies">
+                        {" "}
+                        · {leadNote.comment_count}{" "}
+                        {leadNote.comment_count === 1 ? "comment" : "comments"}
+                      </span>
+                    )}
+                  </span>
                 </button>
                 {cluster.overflowCount > 0 && (
                   <button

@@ -372,9 +372,11 @@ export function ReaderView({ slug, auth, onNavigate }: ReaderViewProps): JSX.Ele
           title={drawerState.title}
           annotations={drawerAnnotations}
           auth={auth}
+          returnTo={bookPath}
           onClose={() => setDrawerState(null)}
           onUpdateNote={chapterAnnotations.updateNote}
           onDeleteAnnotation={chapterAnnotations.deleteAnnotation}
+          onCommentCountChange={chapterAnnotations.setAnnotationCommentCount}
         />
       )}
     </>

@@ -60,6 +60,7 @@ class AnnotationResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     author: AnnotationAuthorResponse
+    comment_count: int = 0
 
     @classmethod
     def from_domain(cls, record: AnnotationRecord) -> AnnotationResponse:
@@ -74,6 +75,7 @@ class AnnotationResponse(BaseModel):
             created_at=record.created_at,
             updated_at=record.updated_at,
             author=AnnotationAuthorResponse.from_domain(record.author),
+            comment_count=record.comment_count,
         )
 
 
