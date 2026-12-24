@@ -298,6 +298,7 @@ stack_prepare_compose() {
         -e "s|context: \\./backend|context: ${REPO_ROOT}/backend|" \
         -e "s|context: \\./frontend|context: ${REPO_ROOT}/frontend|" \
         -e "s|\\./infra/keycloak/realm-export\\.json|${REPO_ROOT}/infra/keycloak/realm-export.json|" \
+        -e "s|\\./infra/keycloak/themes/usher-library|${REPO_ROOT}/infra/keycloak/themes/usher-library|" \
         -e "s|\\./content:/app/content:ro|${REPO_ROOT}/content:/app/content:ro|" \
         "${COMPOSE_FILE}" > "${VERIFY_COMPOSE_FILE}"
     # Append the verification-only env vars to the keycloak

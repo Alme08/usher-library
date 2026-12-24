@@ -40,6 +40,11 @@ from app.domain.migration_guard import (
     DbState,
     decideMigrationAction,
 )
+from app.domain.startup_security import (
+    InsecureProductionConfigError,
+    StartupSecurityInputs,
+    validate_production_security_config,
+)
 
 # A probe returns True when the dependency is reachable. Anything
 # else (False, exception) is treated as "not ready yet".
@@ -448,6 +453,21 @@ async def _amain() -> int:
     Returns the process exit code (0 on success, non-zero on failure).
     """
     settings = _get_settings_or_cached()
+    try:
+        validate_production_security_config(
+            StartupSecurityInputs(
+                app_origin=settings.app_origin,
+                trust_proxy_headers=settings.trust_proxy_headers,
+                session_cookie_secure=settings.session_cookie_secure,
+                postgres_password=settings.postgres_password,
+                database_url=settings.database_url,
+                keycloak_client_secret=settings.keycloak_client_secret,
+            )
+        )
+    except InsecureProductionConfigError as exc:
+        logger.error("refusing to start with insecure production configuration: %s", exc)
+        return 7
+
     try:
         await _wait_for_all(settings)
     except DependencyUnavailableError as exc:

@@ -2,6 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, JSX, MouseEvent } from "react";
 
 import { appInfo } from "../../appInfo.ts";
+import {
+  ArrowLeftIcon,
+  BookmarkIcon,
+  HistoryIcon,
+  MessageSquareIcon,
+  UsersIcon,
+} from "../../components/Icons.tsx";
 import { AdminApiError, adminApi } from "../../lib/api/admin.ts";
 import type {
   AdminAnnotationItem,
@@ -26,6 +33,25 @@ type AdminTab = "comments" | "annotations" | "users" | "audit";
 
 const PAGE_SIZE = 20;
 
+const TAB_TITLES: Readonly<Record<AdminTab, { readonly title: string; readonly subtitle: string }>> = {
+  comments: {
+    title: "Reader Comments",
+    subtitle: "Hide off-topic prose or restore previously hidden conversation.",
+  },
+  annotations: {
+    title: "Active Marginalia",
+    subtitle: "Review passages marked by readers and remove abusive notes.",
+  },
+  users: {
+    title: "Reader Accounts",
+    subtitle: "Manage roles and suspend accounts with immediate session revocation.",
+  },
+  audit: {
+    title: "Audit Ledger",
+    subtitle: "Append-only chronicle of authentication and stewardship actions.",
+  },
+};
+
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
@@ -41,8 +67,8 @@ function formatTimestamp(iso: string): string {
 }
 
 /**
- * Quiet editorial moderation console accessible only to application ADMIN users.
- * Server-side authorization always remains authoritative.
+ * Archivist's moderation desk rendered as a two-column desk rail + parchment ledger.
+ * Server-side ADMIN authorization remains authoritative on every endpoint.
  */
 export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
   const [activeTab, setActiveTab] = useState<AdminTab>("comments");
@@ -67,6 +93,19 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  function toggleExpanded(id: string): void {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     document.title = `Moderation — ${appInfo.name}`;
@@ -320,19 +359,21 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
 
   const hasPrev = offset > 0;
   const hasNext = offset + PAGE_SIZE < total;
+  const headingMeta = TAB_TITLES[activeTab];
 
   return (
-    <div className="profile-stage">
+    <div className="profile-room">
       <a href="#admin-content" className="skip-link">
         Skip to moderation desk
       </a>
       <header className="book-topbar">
         <a
           href={buildLibraryPath()}
-          className="ghost-control book-topbar-start"
+          className="nav-link book-topbar-start"
           onClick={handleBackToLibrary}
         >
-          Library
+          <ArrowLeftIcon />
+          <span>Library</span>
         </a>
         <span className="book-topbar-meta">Moderation Desk</span>
         <div className="book-topbar-actions">
@@ -345,54 +386,67 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
         </div>
       </header>
 
-      <main id="admin-content" className="admin-main">
-        <section className="admin-sheet" data-paper-texture={auth.paperTextureSlug}>
-          <header className="admin-sheet-header">
-            <h1 className="admin-title">Moderation Desk</h1>
-            <p className="admin-subtitle">
-              Quiet stewardship of reader marginalia, accounts, and the append-only audit ledger.
+      <main id="admin-content" className="admin-desk-layout">
+        <aside className="admin-rail" aria-label="Moderation navigation">
+          <div className="admin-rail-masthead">
+            <h1 className="admin-rail-title">Curator&rsquo;s Desk</h1>
+            <p className="admin-rail-subtitle">
+              Stewardship of marginalia, reader accounts, and the append-only audit ledger.
             </p>
-          </header>
+          </div>
 
-          <nav className="admin-tabs" aria-label="Moderation sections">
+          <nav className="admin-rail-nav" aria-label="Moderation sections">
             {(
               [
-                ["comments", "Comments"],
-                ["annotations", "Annotations"],
-                ["users", "Users"],
-                ["audit", "Audit Log"],
+                ["comments", "Comments", MessageSquareIcon],
+                ["annotations", "Annotations", BookmarkIcon],
+                ["users", "Users", UsersIcon],
+                ["audit", "Audit Log", HistoryIcon],
               ] as const
-            ).map(([tabKey, label]) => (
+            ).map(([tabKey, label, Icon]) => (
               <button
                 key={tabKey}
                 type="button"
                 className={
-                  activeTab === tabKey ? "admin-tab admin-tab--active" : "admin-tab"
+                  activeTab === tabKey
+                    ? "admin-rail-btn admin-rail-btn--active"
+                    : "admin-rail-btn"
                 }
                 aria-current={activeTab === tabKey ? "page" : undefined}
                 onClick={() => handleTabSelect(tabKey)}
               >
-                {label}
+                <Icon />
+                <span>{label}</span>
               </button>
             ))}
           </nav>
 
           {activeTab !== "audit" && (
-            <div className="admin-reason-bar">
-              <label htmlFor="moderation-reason" className="admin-reason-label">
-                Audit note (optional, stored privately in audit log)
+            <div className="admin-rail-note">
+              <label htmlFor="moderation-reason" className="admin-rail-note-label">
+                Archival reason (optional)
               </label>
-              <input
+              <textarea
                 id="moderation-reason"
-                type="text"
-                className="profile-input"
+                className="admin-rail-textarea"
                 maxLength={500}
+                rows={3}
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
-                placeholder="Reason for next moderation action…"
+                placeholder="Stored privately in the audit ledger on your next action…"
               />
             </div>
           )}
+        </aside>
+
+        <section className="admin-ledger" data-paper-texture={auth.paperTextureSlug}>
+          <header className="admin-ledger-header">
+            <div>
+              <h2 className="admin-ledger-title">{headingMeta.title}</h2>
+              <p className="admin-ledger-subtitle">{headingMeta.subtitle}</p>
+            </div>
+            <span className="admin-ledger-count">{total} records</span>
+          </header>
 
           {errorMsg && (
             <p className="profile-feedback profile-feedback--error" role="alert">
@@ -407,24 +461,29 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
 
           {activeTab === "comments" && (
             <div className="admin-section">
-              <div className="admin-toolbar">
-                <label htmlFor="comment-status-filter" className="admin-filter-label">
-                  Visibility
-                </label>
-                <select
-                  id="comment-status-filter"
-                  className="admin-select"
-                  value={commentFilter}
-                  onChange={(event) => {
-                    setOffset(0);
-                    setCommentFilter(event.target.value as CommentStatusFilter);
-                  }}
-                >
-                  <option value="all">All comments</option>
-                  <option value="visible">Visible only</option>
-                  <option value="hidden">Hidden only</option>
-                </select>
-                <span className="admin-count">{total} total</span>
+              <div className="admin-pill-bar" role="group" aria-label="Comment visibility filter">
+                {(
+                  [
+                    ["all", "All"],
+                    ["visible", "Visible"],
+                    ["hidden", "Hidden"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={
+                      commentFilter === value ? "admin-pill admin-pill--active" : "admin-pill"
+                    }
+                    aria-pressed={commentFilter === value}
+                    onClick={() => {
+                      setOffset(0);
+                      setCommentFilter(value);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
               {isLoading && comments.length === 0 ? (
@@ -432,41 +491,63 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
               ) : comments.length === 0 ? (
                 <p className="admin-empty">No comments match this filter.</p>
               ) : (
-                <ul className="admin-record-list">
-                  {comments.map((item) => (
-                    <li key={item.id} className="admin-record">
-                      <div className="admin-record-head">
-                        <span className="admin-record-author">
-                          {item.author_display_name}{" "}
-                          <span className="annotation-entry-handle">@{item.author_username}</span>
-                        </span>
-                        <span
+                <ul className="admin-ledger-list">
+                  {comments.map((item) => {
+                    const isLong = item.body.length > 260;
+                    const isExpanded = expandedIds.has(item.id);
+                    return (
+                      <li key={item.id} className="admin-ledger-row">
+                        <div className="admin-record-head">
+                          <span className="admin-record-author">
+                            {item.author_display_name}{" "}
+                            <span className="annotation-entry-handle">@{item.author_username}</span>
+                          </span>
+                          <span
+                            className={
+                              item.moderation_status === "hidden"
+                                ? "admin-badge admin-badge--warn"
+                                : "admin-badge"
+                            }
+                          >
+                            {item.moderation_status}
+                          </span>
+                        </div>
+                        <blockquote className="annotation-quote">
+                          &ldquo;{item.selected_text}&rdquo;
+                        </blockquote>
+                        <p
                           className={
-                            item.moderation_status === "hidden"
-                              ? "admin-badge admin-badge--warn"
-                              : "admin-badge"
+                            isLong && !isExpanded
+                              ? "admin-record-body admin-record-body--clamped"
+                              : "admin-record-body"
                           }
                         >
-                          {item.moderation_status}
-                        </span>
-                      </div>
-                      <blockquote className="annotation-quote">
-                        &ldquo;{item.selected_text}&rdquo;
-                      </blockquote>
-                      <p className="admin-record-body">{item.body}</p>
-                      <div className="admin-record-footer">
-                        <span className="admin-timestamp">{formatTimestamp(item.created_at)}</span>
-                        <button
-                          type="button"
-                          className="annotation-inline-btn"
-                          disabled={busyKey === `cmt-${item.id}`}
-                          onClick={() => void handleToggleComment(item)}
-                        >
-                          {item.moderation_status === "visible" ? "Hide" : "Restore"}
-                        </button>
-                      </div>
-                    </li>
-                  ))}
+                          {item.body}
+                        </p>
+                        {isLong && (
+                          <button
+                            type="button"
+                            className="admin-expand-btn"
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleExpanded(item.id)}
+                          >
+                            {isExpanded ? "Show less" : "Show full comment"}
+                          </button>
+                        )}
+                        <div className="admin-record-footer">
+                          <span className="admin-timestamp">{formatTimestamp(item.created_at)}</span>
+                          <button
+                            type="button"
+                            className="annotation-inline-btn"
+                            disabled={busyKey === `cmt-${item.id}`}
+                            onClick={() => void handleToggleComment(item)}
+                          >
+                            {item.moderation_status === "visible" ? "Hide" : "Restore"}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -474,18 +555,14 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
 
           {activeTab === "annotations" && (
             <div className="admin-section">
-              <div className="admin-toolbar">
-                <span className="admin-count">{total} active annotations</span>
-              </div>
-
               {isLoading && annotations.length === 0 ? (
                 <p className="admin-empty">Loading annotations…</p>
               ) : annotations.length === 0 ? (
                 <p className="admin-empty">No active annotations found.</p>
               ) : (
-                <ul className="admin-record-list">
+                <ul className="admin-ledger-list">
                   {annotations.map((item) => (
-                    <li key={item.id} className="admin-record">
+                    <li key={item.id} className="admin-ledger-row">
                       <div className="admin-record-head">
                         <span className="admin-record-author">
                           {item.author_display_name}{" "}
@@ -520,7 +597,7 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
 
           {activeTab === "users" && (
             <div className="admin-section">
-              <form className="admin-toolbar" onSubmit={handleUserSearchSubmit}>
+              <form className="admin-search-row" onSubmit={handleUserSearchSubmit}>
                 <label htmlFor="admin-user-search" className="visually-hidden">
                   Search users
                 </label>
@@ -530,50 +607,75 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
                   className="profile-input admin-search-input"
                   value={userSearchInput}
                   onChange={(event) => setUserSearchInput(event.target.value)}
-                  placeholder="Search username or display name…"
+                  placeholder="Search by username or display name…"
                 />
-                <select
-                  aria-label="Filter by account status"
-                  className="admin-select"
-                  value={userStatusFilter}
-                  onChange={(event) => {
-                    setOffset(0);
-                    setUserStatusFilter(event.target.value as UserStatusFilter);
-                  }}
-                >
-                  <option value="all">All statuses</option>
-                  <option value="active">Active</option>
-                  <option value="suspended">Suspended</option>
-                </select>
-                <select
-                  aria-label="Filter by role"
-                  className="admin-select"
-                  value={userRoleFilter}
-                  onChange={(event) => {
-                    setOffset(0);
-                    setUserRoleFilter(event.target.value as UserRoleFilter);
-                  }}
-                >
-                  <option value="all">All roles</option>
-                  <option value="READER">READER</option>
-                  <option value="ADMIN">ADMIN</option>
-                </select>
-                <button type="submit" className="ghost-control ghost-control--paper">
+                <button type="submit" className="editorial-button admin-search-submit">
                   Search
                 </button>
-                <span className="admin-count">{total} users</span>
               </form>
+
+              <div className="admin-filter-groups">
+                <div className="admin-pill-bar" role="group" aria-label="Account status filter">
+                  {(
+                    [
+                      ["all", "All statuses"],
+                      ["active", "Active"],
+                      ["suspended", "Suspended"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={
+                        userStatusFilter === value ? "admin-pill admin-pill--active" : "admin-pill"
+                      }
+                      aria-pressed={userStatusFilter === value}
+                      onClick={() => {
+                        setOffset(0);
+                        setUserStatusFilter(value);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="admin-pill-bar" role="group" aria-label="Role filter">
+                  {(
+                    [
+                      ["all", "All roles"],
+                      ["READER", "Reader"],
+                      ["ADMIN", "Admin"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={
+                        userRoleFilter === value ? "admin-pill admin-pill--active" : "admin-pill"
+                      }
+                      aria-pressed={userRoleFilter === value}
+                      onClick={() => {
+                        setOffset(0);
+                        setUserRoleFilter(value);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {isLoading && users.length === 0 ? (
                 <p className="admin-empty">Loading users…</p>
               ) : users.length === 0 ? (
                 <p className="admin-empty">No matching reader accounts.</p>
               ) : (
-                <ul className="admin-record-list">
+                <ul className="admin-ledger-list">
                   {users.map((item) => {
                     const isSelf = item.id === auth.user?.id;
                     return (
-                      <li key={item.id} className="admin-record">
+                      <li key={item.id} className="admin-ledger-row">
                         <div className="admin-record-head">
                           <span className="admin-record-author">
                             {item.display_name}{" "}
@@ -630,7 +732,7 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
 
           {activeTab === "audit" && (
             <div className="admin-section">
-              <form className="admin-toolbar" onSubmit={handleAuditFilterSubmit}>
+              <form className="admin-search-row" onSubmit={handleAuditFilterSubmit}>
                 <label htmlFor="admin-audit-action" className="visually-hidden">
                   Filter by action
                 </label>
@@ -640,12 +742,11 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
                   className="profile-input admin-search-input"
                   value={auditActionInput}
                   onChange={(event) => setAuditActionInput(event.target.value)}
-                  placeholder="Exact action (e.g. user.suspended, comment.hidden)…"
+                  placeholder="Filter by exact action (e.g. user.suspended, comment.hidden)…"
                 />
-                <button type="submit" className="ghost-control ghost-control--paper">
+                <button type="submit" className="editorial-button admin-search-submit">
                   Filter
                 </button>
-                <span className="admin-count">{total} events</span>
               </form>
 
               {isLoading && auditEvents.length === 0 ? (
@@ -653,9 +754,9 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
               ) : auditEvents.length === 0 ? (
                 <p className="admin-empty">No audit events recorded for this filter.</p>
               ) : (
-                <ul className="admin-record-list">
+                <ul className="admin-ledger-list">
                   {auditEvents.map((evt) => (
-                    <li key={evt.id} className="admin-record">
+                    <li key={evt.id} className="admin-ledger-row">
                       <div className="admin-record-head">
                         <span className="admin-audit-action">{evt.action}</span>
                         <span className="admin-timestamp">{formatTimestamp(evt.created_at)}</span>
@@ -683,18 +784,18 @@ export function AdminView({ auth, onNavigate }: AdminViewProps): JSX.Element {
             <nav className="admin-pagination" aria-label="Moderation pagination">
               <button
                 type="button"
-                className="ghost-control ghost-control--paper"
+                className="nav-link nav-link--paper"
                 disabled={!hasPrev}
                 onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
               >
                 Previous
               </button>
-              <span className="admin-count">
+              <span className="admin-ledger-count">
                 Showing {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
               </span>
               <button
                 type="button"
-                className="ghost-control ghost-control--paper"
+                className="nav-link nav-link--paper"
                 disabled={!hasNext}
                 onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
               >

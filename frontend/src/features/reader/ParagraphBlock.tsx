@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { JSX, MouseEvent } from "react";
+import type { JSX, KeyboardEvent, MouseEvent } from "react";
 
 import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import type { Paragraph } from "../../lib/api/books.ts";
@@ -71,6 +71,20 @@ export function ParagraphBlock({
     onSelectAnnotationIds?.(annotationIds, label);
   }
 
+  function handleMarkKeyDown(
+    event: KeyboardEvent<HTMLElement>,
+    annotationIds: readonly string[],
+    hasNote: boolean,
+  ): void {
+    if (event.key !== "Enter" && event.key !== " ") {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const label = hasNote ? "Passage notes" : "Highlighted passage";
+    onSelectAnnotationIds?.(annotationIds, label);
+  }
+
   return (
     <p
       className={className}
@@ -89,12 +103,18 @@ export function ParagraphBlock({
               <mark
                 key={segment.startOffset}
                 className="passage-mark"
+                role="button"
+                tabIndex={0}
+                aria-haspopup="dialog"
                 data-annotation-ids={segment.annotationIds.join(",")}
                 data-density={segment.densityLevel}
                 data-has-note={segment.hasNote ? "true" : undefined}
                 data-ink-mark={segment.primaryInkSlug ?? undefined}
                 onClick={(event) =>
                   handleMarkClick(event, segment.annotationIds, segment.hasNote)
+                }
+                onKeyDown={(event) =>
+                  handleMarkKeyDown(event, segment.annotationIds, segment.hasNote)
                 }
               >
                 {segment.text}

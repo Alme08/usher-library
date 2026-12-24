@@ -11,7 +11,7 @@
   "permanentLockout": false,
   "sslRequired": "none",
   "verifyEmail": false,
-  "loginTheme": "keycloak",
+  "loginTheme": "usher-library",
   "accountTheme": "keycloak",
   "adminTheme": "keycloak",
   "internationalizationEnabled": false,

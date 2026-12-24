@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, JSX, MouseEvent } from "react";
 
 import { appInfo } from "../../appInfo.ts";
+import { ArrowLeftIcon } from "../../components/Icons.tsx";
 import { buildLoginUrl } from "../../lib/api/auth.ts";
 import {
   DEFAULT_HANDWRITING_SLUG,
@@ -265,20 +266,24 @@ export function ProfileView({ auth, onNavigate }: ProfileViewProps): JSX.Element
       <a href="#profile-content" className="skip-link">
         Skip to profile
       </a>
-      <header className="library-header">
+      <header className="book-topbar">
         <a
           href={buildLibraryPath()}
-          className="ghost-control"
+          className="nav-link book-topbar-start"
           onClick={handleLibraryClick}
         >
-          Library
+          <ArrowLeftIcon />
+          <span>Library</span>
         </a>
-        <AuthControls
-          auth={auth}
-          returnTo={buildProfilePath()}
-          surface="desk"
-          onNavigate={onNavigate}
-        />
+        <span className="book-topbar-meta">Reader Identity</span>
+        <div className="book-topbar-actions">
+          <AuthControls
+            auth={auth}
+            returnTo={buildProfilePath()}
+            surface="desk"
+            onNavigate={onNavigate}
+          />
+        </div>
       </header>
 
       <main id="profile-content" className="profile-main">
@@ -341,244 +346,282 @@ export function ProfileView({ auth, onNavigate }: ProfileViewProps): JSX.Element
           </div>
         )}
 
-        {auth.status === "authenticated" && loadState.kind === "ready" && (
-          <section className="profile-sheet" aria-labelledby="profile-heading">
-            <header className="profile-sheet-header">
-              <h1 id="profile-heading" className="profile-title">
-                Reader Identity
-              </h1>
-              <p className="profile-subtitle">
-                Choose how your name and marginalia appear across the reading room, and select the
-                paper you prefer while reading.
-              </p>
-            </header>
+        {auth.status === "authenticated" && loadState.kind === "ready" && (() => {
+          const liveHandwriting = findSlugById(
+            handwritingFontId,
+            loadState.catalog.handwriting_fonts,
+            DEFAULT_HANDWRITING_SLUG,
+          );
+          const liveInk = findSlugById(
+            inkStyleId,
+            loadState.catalog.ink_styles,
+            DEFAULT_INK_STYLE_SLUG,
+          );
+          const livePaper = findSlugById(
+            paperTextureId,
+            loadState.catalog.paper_textures,
+            DEFAULT_PAPER_TEXTURE_SLUG,
+          );
+          const liveName = displayName.trim() || loadState.profile.display_name;
+          const liveHandle = username.trim() || loadState.profile.username;
+          const initials = liveName
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((part) => part[0]?.toUpperCase() ?? "")
+            .join("") || "UL";
 
-            <form className="profile-form" onSubmit={(event) => void handleSubmit(event)} noValidate>
-              <div className="profile-fields-grid">
-                <div className="profile-field">
-                  <label htmlFor="profile-display-name" className="profile-label">
-                    Display name
-                  </label>
-                  <input
-                    id="profile-display-name"
-                    name="display_name"
-                    type="text"
-                    className="profile-input"
-                    value={displayName}
-                    onChange={(event) => {
-                      setDisplayName(event.target.value);
-                      setSaveMessage(null);
-                    }}
-                    maxLength={80}
-                    autoComplete="name"
-                    aria-describedby="display-name-hint"
-                  />
-                  <p id="display-name-hint" className="profile-hint">
-                    Shown beside your notes in the margin (1–80 plain-text characters).
+          return (
+            <div className="studio-layout">
+              <section className="profile-sheet" aria-labelledby="profile-heading">
+                <header className="profile-sheet-header">
+                  <h1 id="profile-heading" className="profile-title">
+                    Reader Identity
+                  </h1>
+                  <p className="profile-subtitle">
+                    Tailor your literary hand, historical ink, and reading paper. Every note you
+                    leave in the margin carries your chosen imprint.
                   </p>
-                </div>
+                </header>
 
-                <div className="profile-field">
-                  <label htmlFor="profile-username" className="profile-label">
-                    Username
-                  </label>
-                  <input
-                    id="profile-username"
-                    name="username"
-                    type="text"
-                    className="profile-input"
-                    value={username}
-                    onChange={(event) => {
-                      setUsername(event.target.value);
-                      setSaveMessage(null);
-                    }}
-                    maxLength={32}
-                    autoComplete="username"
-                    aria-describedby="username-hint"
-                  />
-                  <p id="username-hint" className="profile-hint">
-                    3–32 lowercase letters, digits, underscores, or hyphens.
-                  </p>
-                </div>
-              </div>
-
-              <fieldset className="style-fieldset">
-                <legend className="style-legend">Handwriting style</legend>
-                <div className="style-option-grid">
-                  {loadState.catalog.handwriting_fonts.map((font) => {
-                    const checked = handwritingFontId === font.id;
-                    return (
-                      <label
-                        key={font.id}
-                        className={`style-card${checked ? " style-card--selected" : ""}`}
-                      >
-                        <input
-                          type="radio"
-                          name="handwriting_font"
-                          className="visually-hidden"
-                          checked={checked}
-                          onChange={() => {
-                            setHandwritingFontId(font.id);
-                            setSaveMessage(null);
-                          }}
-                        />
-                        <span
-                          className="style-card-sample"
-                          data-handwriting-font={font.slug}
-                        >
-                          A quiet note in the margin
-                        </span>
-                        <span className="style-card-name">
-                          {font.display_name}
-                          {font.slug === DEFAULT_HANDWRITING_SLUG ? " (Default)" : ""}
-                        </span>
+                <form
+                  className="profile-form"
+                  onSubmit={(event) => void handleSubmit(event)}
+                  noValidate
+                >
+                  <div className="profile-fields-grid">
+                    <div className="profile-field">
+                      <label htmlFor="profile-display-name" className="profile-label">
+                        Display name
                       </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
+                      <input
+                        id="profile-display-name"
+                        name="display_name"
+                        type="text"
+                        className="profile-input"
+                        value={displayName}
+                        onChange={(event) => {
+                          setDisplayName(event.target.value);
+                          setSaveMessage(null);
+                        }}
+                        maxLength={80}
+                        autoComplete="name"
+                        aria-describedby="display-name-hint"
+                      />
+                      <p id="display-name-hint" className="profile-hint">
+                        Shown beside your notes in the margin (1–80 plain-text characters).
+                      </p>
+                    </div>
 
-              <fieldset className="style-fieldset">
-                <legend className="style-legend">Ink style</legend>
-                <div className="style-option-grid style-option-grid--compact">
-                  {loadState.catalog.ink_styles.map((ink) => {
-                    const checked = inkStyleId === ink.id;
-                    return (
-                      <label
-                        key={ink.id}
-                        className={`style-card style-card--ink${checked ? " style-card--selected" : ""}`}
-                      >
-                        <input
-                          type="radio"
-                          name="ink_style"
-                          className="visually-hidden"
-                          checked={checked}
-                          onChange={() => {
-                            setInkStyleId(ink.id);
-                            setSaveMessage(null);
-                          }}
-                        />
-                        <span
-                          className="ink-swatch"
-                          data-ink-style={ink.slug}
-                          aria-hidden="true"
-                        />
-                        <span className="style-card-name">
-                          {ink.display_name}
-                          {ink.slug === DEFAULT_INK_STYLE_SLUG ? " (Default)" : ""}
-                        </span>
+                    <div className="profile-field">
+                      <label htmlFor="profile-username" className="profile-label">
+                        Username
                       </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
+                      <input
+                        id="profile-username"
+                        name="username"
+                        type="text"
+                        className="profile-input"
+                        value={username}
+                        onChange={(event) => {
+                          setUsername(event.target.value);
+                          setSaveMessage(null);
+                        }}
+                        maxLength={32}
+                        autoComplete="username"
+                        aria-describedby="username-hint"
+                      />
+                      <p id="username-hint" className="profile-hint">
+                        3–32 lowercase letters, digits, underscores, or hyphens.
+                      </p>
+                    </div>
+                  </div>
 
-              <fieldset className="style-fieldset">
-                <legend className="style-legend">Paper texture</legend>
-                <div className="style-option-grid">
-                  {loadState.catalog.paper_textures.map((paper) => {
-                    const checked = paperTextureId === paper.id;
-                    return (
-                      <label
-                        key={paper.id}
-                        className={`style-card style-card--paper${checked ? " style-card--selected" : ""}`}
-                      >
-                        <input
-                          type="radio"
-                          name="paper_texture"
-                          className="visually-hidden"
-                          checked={checked}
-                          onChange={() => {
-                            setPaperTextureId(paper.id);
-                            setSaveMessage(null);
-                          }}
-                        />
-                        <span
-                          className="paper-swatch"
-                          data-paper-texture={paper.slug}
-                          aria-hidden="true"
-                        >
-                          Aa
-                        </span>
-                        <span className="style-card-name">
-                          {paper.display_name}
-                          {paper.slug === DEFAULT_PAPER_TEXTURE_SLUG ? " (Default)" : ""}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
+                  <fieldset className="style-fieldset">
+                    <legend className="style-legend">Handwriting style</legend>
+                    <div className="style-option-grid">
+                      {loadState.catalog.handwriting_fonts.map((font) => {
+                        const checked = handwritingFontId === font.id;
+                        return (
+                          <label
+                            key={font.id}
+                            className={`style-card${checked ? " style-card--selected" : ""}`}
+                          >
+                            <input
+                              type="radio"
+                              name="handwriting_font"
+                              className="visually-hidden"
+                              checked={checked}
+                              onChange={() => {
+                                setHandwritingFontId(font.id);
+                                setSaveMessage(null);
+                              }}
+                            />
+                            <span
+                              className="style-card-sample"
+                              data-handwriting-font={font.slug}
+                            >
+                              A quiet note in the margin
+                            </span>
+                            <span className="style-card-name">
+                              {font.display_name}
+                              {font.slug === DEFAULT_HANDWRITING_SLUG ? " · Default" : ""}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
 
-              <section
-                className="marginalia-preview"
-                aria-label="Live marginalia preview"
-                data-paper-texture={findSlugById(
-                  paperTextureId,
-                  loadState.catalog.paper_textures,
-                  DEFAULT_PAPER_TEXTURE_SLUG,
-                )}
-              >
-                <div className="marginalia-preview-margin">
-                  <p
-                    className="marginalia-preview-note"
-                    data-handwriting-font={findSlugById(
-                      handwritingFontId,
-                      loadState.catalog.handwriting_fonts,
-                      DEFAULT_HANDWRITING_SLUG,
-                    )}
-                    data-ink-style={findSlugById(
-                      inkStyleId,
-                      loadState.catalog.ink_styles,
-                      DEFAULT_INK_STYLE_SLUG,
-                    )}
-                  >
-                    &ldquo;An atmosphere of sorrow hangs over the very stones of the house.&rdquo;
-                  </p>
-                  <p className="marginalia-preview-signature">
-                    — {displayName.trim() || loadState.profile.display_name}
-                  </p>
-                </div>
-                <div className="marginalia-preview-passage">
-                  <p className="marginalia-preview-label">Preview on your reading paper</p>
-                  <p className="marginalia-preview-booktext">
-                    During the whole of a dull, dark, and soundless day in the autumn of the year,
-                    when the clouds hung oppressively low in the heavens…
-                  </p>
-                </div>
+                  <fieldset className="style-fieldset">
+                    <legend className="style-legend">Historical ink</legend>
+                    <div className="style-option-grid style-option-grid--compact">
+                      {loadState.catalog.ink_styles.map((ink) => {
+                        const checked = inkStyleId === ink.id;
+                        return (
+                          <label
+                            key={ink.id}
+                            className={`style-card style-card--ink${checked ? " style-card--selected" : ""}`}
+                          >
+                            <input
+                              type="radio"
+                              name="ink_style"
+                              className="visually-hidden"
+                              checked={checked}
+                              onChange={() => {
+                                setInkStyleId(ink.id);
+                                setSaveMessage(null);
+                              }}
+                            />
+                            <span
+                              className="ink-swatch"
+                              data-ink-style={ink.slug}
+                              aria-hidden="true"
+                            />
+                            <span className="style-card-name">
+                              {ink.display_name}
+                              {ink.slug === DEFAULT_INK_STYLE_SLUG ? " · Default" : ""}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+
+                  <fieldset className="style-fieldset">
+                    <legend className="style-legend">Reading paper</legend>
+                    <div className="style-option-grid">
+                      {loadState.catalog.paper_textures.map((paper) => {
+                        const checked = paperTextureId === paper.id;
+                        return (
+                          <label
+                            key={paper.id}
+                            className={`style-card style-card--paper${checked ? " style-card--selected" : ""}`}
+                          >
+                            <input
+                              type="radio"
+                              name="paper_texture"
+                              className="visually-hidden"
+                              checked={checked}
+                              onChange={() => {
+                                setPaperTextureId(paper.id);
+                                setSaveMessage(null);
+                              }}
+                            />
+                            <span
+                              className="paper-swatch"
+                              data-paper-texture={paper.slug}
+                              aria-hidden="true"
+                            >
+                              Aa
+                            </span>
+                            <span className="style-card-name">
+                              {paper.display_name}
+                              {paper.slug === DEFAULT_PAPER_TEXTURE_SLUG ? " · Default" : ""}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+
+                  {saveError && (
+                    <p className="profile-feedback profile-feedback--error" role="alert">
+                      {saveError}
+                    </p>
+                  )}
+
+                  {saveMessage && (
+                    <p
+                      className="profile-feedback profile-feedback--success"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {saveMessage}
+                    </p>
+                  )}
+
+                  <div className="profile-actions">
+                    <button
+                      type="submit"
+                      className="editorial-button"
+                      disabled={!isDirty || isSaving}
+                    >
+                      {isSaving ? "Saving…" : "Save reader identity"}
+                    </button>
+                    <a
+                      href={buildLibraryPath()}
+                      className="nav-link nav-link--paper"
+                      onClick={handleLibraryClick}
+                    >
+                      Return to library
+                    </a>
+                  </div>
+                </form>
               </section>
 
-              {saveError && (
-                <p className="profile-feedback profile-feedback--error" role="alert">
-                  {saveError}
-                </p>
-              )}
+              <aside className="studio-preview-rail" aria-label="Live bookplate and margin preview">
+                <div className="bookplate-card" data-paper-texture={livePaper}>
+                  <div className="bookplate-frame">
+                    <span className="bookplate-crest" data-ink-style={liveInk} aria-hidden="true">
+                      {initials}
+                    </span>
+                    <span className="bookplate-motto">Ex Libris · Usher Library</span>
+                    <p className="bookplate-name">{liveName}</p>
+                    <p className="bookplate-handle">@{liveHandle}</p>
+                  </div>
+                </div>
 
-              {saveMessage && (
-                <p className="profile-feedback profile-feedback--success" role="status" aria-live="polite">
-                  {saveMessage}
-                </p>
-              )}
-
-              <div className="profile-actions">
-                <button
-                  type="submit"
-                  className="editorial-button"
-                  disabled={!isDirty || isSaving}
-                >
-                  {isSaving ? "Saving…" : "Save changes"}
-                </button>
-                <a
-                  href={buildLibraryPath()}
-                  className="ghost-control ghost-control--paper"
-                  onClick={handleLibraryClick}
-                >
-                  Back to library
-                </a>
-              </div>
-            </form>
-          </section>
-        )}
+                <div className="studio-page-preview" data-paper-texture={livePaper}>
+                  <p className="studio-page-running">The Fall of the House of Usher</p>
+                  <div className="studio-page-grid">
+                    <div className="studio-page-margin">
+                      <p
+                        className="marginalia-preview-note"
+                        data-handwriting-font={liveHandwriting}
+                        data-ink-style={liveInk}
+                      >
+                        &ldquo;An atmosphere of sorrow hangs over the very stones of the
+                        house.&rdquo;
+                      </p>
+                      <p className="marginalia-preview-signature">— {liveName}</p>
+                    </div>
+                    <div className="studio-page-text">
+                      <p className="marginalia-preview-booktext">
+                        During the whole of a{" "}
+                        <mark className="passage-mark" data-density="1" data-ink-mark={liveInk}>
+                          dull, dark, and soundless day
+                        </mark>{" "}
+                        in the autumn of the year, when the clouds hung oppressively low in the
+                        heavens…
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          );
+        })()}
       </main>
     </div>
   );

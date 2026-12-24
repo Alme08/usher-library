@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, JSX } from "react";
 
+import { useDialogFocusTrap } from "../../hooks/useDialogFocusTrap.ts";
 import { AnnotationsApiError } from "../../lib/api/annotations.ts";
 import { buildLoginUrl } from "../../lib/api/auth.ts";
 import { DEFAULT_HANDWRITING_SLUG, DEFAULT_INK_STYLE_SLUG } from "../../lib/api/profile.ts";
@@ -64,6 +65,9 @@ export function AnnotationToolbar({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLDivElement | null>(null);
+
+  useDialogFocusTrap(composerRef, composing !== null);
 
   const clearSelectionUi = useCallback(() => {
     setSelectionState({ kind: "none" });
@@ -219,6 +223,8 @@ export function AnnotationToolbar({
         }}
       >
         <div
+          ref={composerRef}
+          tabIndex={-1}
           className="annotation-composer"
           role="dialog"
           aria-modal="true"

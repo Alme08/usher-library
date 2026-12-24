@@ -54,9 +54,11 @@ the container (RNF-2 of the spec 002).
 
 The frontend development image is built from `frontend/Dockerfile`
 on `node:24-bookworm-slim`. Dependencies install with
-`npm ci` against `package-lock.json` (deterministic build,
-plan §2.3). The dev server is Vite; the suite uses `node --test`,
-`eslint .` and `tsc -b --noEmit`.
+`pnpm install --frozen-lockfile` against `pnpm-lock.yaml` via Corepack
+(`pnpm@10.30.3`). The dev server is Vite; the suite uses `node --test`,
+`eslint .` and `tsc -b --noEmit`. In production, `infra/caddy/Dockerfile`
+compiles the static bundle (`pnpm run build`) in a multi-stage build and
+copies only `dist/` into `caddy:2.8-alpine` (see `ADR-0011`).
 
 ### 2.3 Healthchecks
 
@@ -180,12 +182,10 @@ backend and frontend images rebuilt from the repository tags that the
 release workflow promotes. Version pinning of the public images is
 the same as in development.
 
-The Caddy configuration file (administrative router, TLS certificates,
-HSTS, `Strict-Transport-Security` and other security headers) is
-**not** committed in this phase. Introducing it requires an ADR
-(principle 1 of `docs/constitution.md`) because Caddy is a new
-infrastructure service not listed in
-`docs/architecture/overview.md` §20 "Confirmed technology choices".
+The production edge configuration lives in `compose.prod.yaml`,
+`infra/caddy/Caddyfile`, and `infra/caddy/Dockerfile` (formalized in
+`docs/decisions/ADR-0011-caddy-production-edge.md`), with operational
+deployment steps documented in `docs/deployment.md`.
 
 ---
 

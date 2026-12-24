@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import type { JSX, MouseEvent } from "react";
 
 import { appInfo } from "../../appInfo.ts";
-import { AuthControls } from "../auth/AuthControls.tsx";
-import type { AuthState } from "../auth/useAuth.ts";
+import { ArrowRightIcon } from "../../components/Icons.tsx";
 import { BooksApiError, booksApi } from "../../lib/api/books.ts";
 import type { BookSummary } from "../../lib/api/books.ts";
 import { buildBookPath, buildLibraryPath } from "../../lib/routing.ts";
+import { AuthControls } from "../auth/AuthControls.tsx";
+import type { AuthState } from "../auth/useAuth.ts";
 import { loadReadingPosition } from "./readingPosition.ts";
 
 interface LibraryViewProps {
@@ -131,29 +132,68 @@ export function LibraryView({ auth, onNavigate }: LibraryViewProps): JSX.Element
         )}
 
         {state.kind === "ready" && state.books.length > 0 && (
-          <ul className="volume-list" aria-label="Published books">
+          <ul
+            className={
+              state.books.length === 1 ? "volume-list volume-list--featured" : "volume-list"
+            }
+            aria-label="Published books"
+          >
             {state.books.map((book) => {
               const hasProgress = progressBySlug.get(book.slug) ?? false;
               const bookHref = buildBookPath(book.slug);
 
               return (
-                <li key={book.id} className="volume-sheet">
-                  <div className="volume-frame">
+                <li key={book.id} className="volume-showcase">
+                  <a
+                    href={bookHref}
+                    className="book-cover-link"
+                    aria-label={`${hasProgress ? "Continue reading" : "Open"} ${book.title} by ${book.author}`}
+                    onMouseEnter={() => handlePreloadBook(book.slug)}
+                    onFocus={() => handlePreloadBook(book.slug)}
+                    onClick={(event) => handleOpenBook(event, book.slug)}
+                  >
+                    <div className="book-cover" aria-hidden="true">
+                      <span className="book-cover-spine" />
+                      <span className="book-cover-pages" />
+                      <div className="book-cover-face">
+                        <div className="book-cover-frame">
+                          <span className="book-cover-author">{book.author}</span>
+                          <span className="book-cover-title">{book.title}</span>
+                          <span className="book-cover-ornament" />
+                          <span className="book-cover-edition">
+                            Edition {book.active_version.version_number}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="book-cover-ribbon" />
+                    </div>
+                  </a>
+
+                  <div className="volume-folio">
                     <p className="volume-author">{book.author}</p>
                     <h2 className="volume-title">{book.title}</h2>
-                    <hr className="volume-rule" />
+                    <blockquote className="volume-epigraph">
+                      &ldquo;Son coeur est un luth suspendu; sitot qu&rsquo;on le touche il
+                      resonne.&rdquo;
+                    </blockquote>
+                    <p className="volume-description">
+                      A shared reading edition where passages carry collective highlights,
+                      handwritten marginalia, and quiet discussion across time.
+                    </p>
                     <p className="volume-provenance">
-                      Canonical text from {book.source_name}. Edition {book.active_version.version_number}.
+                      Canonical text via {book.source_name} · Edition{" "}
+                      {book.active_version.version_number} · {book.license}
                     </p>
                     <div className="volume-actions">
                       <a
                         href={bookHref}
-                        className="editorial-button"
+                        className="editorial-button editorial-button--desk"
                         onMouseEnter={() => handlePreloadBook(book.slug)}
                         onFocus={() => handlePreloadBook(book.slug)}
                         onClick={(event) => handleOpenBook(event, book.slug)}
                       >
-                        {hasProgress ? "Continue reading" : "Open book"}
+                        <span>{hasProgress ? "Continue reading" : "Open book"}</span>
+                        <ArrowRightIcon />
                       </a>
                     </div>
                   </div>

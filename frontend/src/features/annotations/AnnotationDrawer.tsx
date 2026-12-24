@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, JSX } from "react";
 
+import { useDialogFocusTrap } from "../../hooks/useDialogFocusTrap.ts";
 import { AnnotationsApiError } from "../../lib/api/annotations.ts";
 import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import { DEFAULT_HANDWRITING_SLUG, DEFAULT_INK_STYLE_SLUG } from "../../lib/api/profile.ts";
@@ -43,6 +44,9 @@ export function AnnotationDrawer({
   const [draftBody, setDraftBody] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+
+  useDialogFocusTrap(drawerRef, true);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
@@ -121,6 +125,8 @@ export function AnnotationDrawer({
       }}
     >
       <section
+        ref={drawerRef}
+        tabIndex={-1}
         className="annotation-drawer"
         role="dialog"
         aria-modal="true"

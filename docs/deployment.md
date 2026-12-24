@@ -1,0 +1,160 @@
+# Production Deployment Runbook (VPS + Docker Compose + Caddy)
+
+This guide documents how to deploy **Usher Library v1** on a Linux VPS using `compose.prod.yaml`, automatic HTTPS via **Caddy**, **Keycloak** (OIDC), **PostgreSQL**, and **Redis**.
+
+---
+
+## 1. Prerequisites
+
+- A Linux VPS (Debian / Ubuntu recommended, 2 vCPU / 4 GB RAM minimum for Keycloak + PostgreSQL + Redis + FastAPI + Caddy).
+- **Docker Engine** 24+ and **Docker Compose v2**.
+- Two DNS `A` / `AAAA` records pointing to your server IP:
+  - `SITE_ADDRESS` — main reading room (e.g. `usher.example.com`)
+  - `KEYCLOAK_SITE_ADDRESS` — Keycloak identity endpoint (e.g. `auth.example.com`)
+- Firewall allowing inbound TCP `80`, TCP `443`, and UDP `443` (HTTP/3) only. Keep PostgreSQL (`5432`), Redis (`6379`), FastAPI (`8000`), and Keycloak (`8080`) closed externally.
+
+---
+
+## 2. Configure Production Environment (`.env`)
+
+Clone the repository and create a private `.env` (`chmod 600 .env`) from `.env.example`:
+
+```bash
+cp .env.example .env
+chmod 600 .env
+```
+
+Generate strong random secrets (`openssl rand -base64 32`) and set the required values in `.env`. **Never reuse `change_me_in_local_env`** — the backend startup security guard refuses to boot in HTTPS/production mode if placeholder secrets or insecure cookies are detected.
+
+```env
+# PostgreSQL
+POSTGRES_HOST=postgres
+POSTGRES_PORT=5432
+POSTGRES_DB=usher_library
+POSTGRES_USER=usher
+POSTGRES_PASSWORD=<strong-random-password>
+DATABASE_URL=postgresql+asyncpg://usher:<url-encoded-password>@postgres:5432/usher_library
+
+# Redis
+REDIS_URL=redis://redis:6379/0
+
+# Public Origins & Caddy
+SITE_ADDRESS=usher.example.com
+KEYCLOAK_SITE_ADDRESS=auth.example.com
+APP_ORIGIN=https://usher.example.com
+SESSION_COOKIE_SECURE=true
+TRUST_PROXY_HEADERS=true
+
+# Keycloak OIDC
+KEYCLOAK_ADMIN=admin
+KEYCLOAK_ADMIN_PASSWORD=<strong-random-admin-password>
+KEYCLOAK_REALM=usher-library
+KEYCLOAK_PUBLIC_URL=https://auth.example.com
+KEYCLOAK_CLIENT_ID=usher-library-backend
+KEYCLOAK_CLIENT_SECRET=<generated-in-keycloak-below>
+
+# Rate Limiting (configurable defaults)
+RATE_LIMIT_ENABLED=true
+RATE_LIMIT_WINDOW_SECONDS=60
+RATE_LIMIT_AUTH_MAX=20
+RATE_LIMIT_ANNOTATIONS_MAX=30
+RATE_LIMIT_COMMENTS_MAX=20
+RATE_LIMIT_PROFILE_MAX=10
+RATE_LIMIT_ADMIN_MAX=60
+```
+
+---
+
+## 3. Bring Up the Production Stack
+
+Validate the Compose configuration, build images, and start the stack:
+
+```bash
+docker compose -f compose.prod.yaml config -q
+docker compose -f compose.prod.yaml up -d --build --wait
+```
+
+On startup:
+1. PostgreSQL and Redis become healthy on the private `usher_net` network.
+2. FastAPI validates production security configuration, runs `alembic upgrade head`, idempotently ingests *The Fall of the House of Usher*, seeds canonical reader styles, and starts uvicorn.
+3. Caddy serves the static React bundle (`dist/`), proxies `/api/*` and `/auth/*` to FastAPI, proxies `KEYCLOAK_SITE_ADDRESS` to Keycloak, and automatically obtains Let's Encrypt TLS certificates.
+
+---
+
+## 4. Configure the Production Keycloak Realm
+
+Unlike local development (`compose.yaml`), `compose.prod.yaml` does **not** auto-import the development `realm-export.json` (which contains `localhost` redirects and development secrets).
+
+1. Open `https://<KEYCLOAK_SITE_ADDRESS>` and sign in with `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD`.
+2. Create realm **`usher-library`** with:
+   - **Require SSL:** `External requests` (or `All requests`)
+   - **Login theme (Realm settings → Themes):** `usher-library`
+   - **User registration:** Enabled (if open reader signup is desired)
+   - **Brute force detection:** Enabled
+3. Create confidential OIDC client **`usher-library-backend`**:
+   - **Client authentication:** On (confidential)
+   - **Standard flow:** Enabled; **Direct access grants:** Disabled
+   - **Valid redirect URIs:** `https://<SITE_ADDRESS>/auth/callback`
+   - **Valid post logout redirect URIs:** `https://<SITE_ADDRESS>/`
+   - **Web origins:** `https://<SITE_ADDRESS>`
+   - **Advanced → Proof Key for Code Exchange Code Challenge Method:** `S256`
+4. Copy the generated client secret from **Credentials**, put it in `KEYCLOAK_CLIENT_SECRET` in `.env`, and recreate the backend container:
+   ```bash
+   docker compose -f compose.prod.yaml up -d backend
+   ```
+5. Recommended: enable MFA/OTP for your administrator account inside Keycloak.
+
+---
+
+## 5. Promote the First Application Administrator (`ADMIN`)
+
+Sign in once through `https://<SITE_ADDRESS>` so your reader account is provisioned in PostgreSQL, then promote it via the operational CLI:
+
+```bash
+docker compose -f compose.prod.yaml exec backend python -m app.cli promote-admin <your_username>
+```
+
+Refresh the browser — a quiet **Moderation** link will appear in the header pointing to `/admin`, and the action is recorded in `audit_events` (`source: "cli"`).
+
+---
+
+## 6. PostgreSQL Backups & Restore Drills
+
+PostgreSQL is the sole source of truth (Redis holds only derived cache, sessions, and rate-limit windows).
+
+### Create a backup
+```bash
+./scripts/backup-db.sh
+# Stores a 0600 gzip-verified dump under ./backups/usher-library-<UTC-timestamp>.sql.gz
+```
+
+Schedule nightly backups via `cron` (example at 03:30 UTC, keeping 14 days):
+```cron
+30 3 * * * cd /srv/usher-library && ./scripts/backup-db.sh /var/backups/usher-library && find /var/backups/usher-library -name '*.sql.gz' -mtime +14 -delete
+```
+
+### Restore a backup
+```bash
+./scripts/restore-db.sh /var/backups/usher-library/usher-library-<timestamp>.sql.gz
+docker compose -f compose.prod.yaml restart backend
+```
+
+---
+
+## 7. Safe Upgrades
+
+```bash
+# 1. Always take a fresh backup before upgrading
+./scripts/backup-db.sh
+
+# 2. Pull the verified release commit/tag
+git pull --ff-only
+
+# 3. Rebuild and restart cleanly (startup runs pending Alembic migrations automatically)
+docker compose -f compose.prod.yaml up -d --build --wait
+```
+
+Verify internal health without exposing `/health` publicly:
+```bash
+docker compose -f compose.prod.yaml exec backend curl -fsS http://localhost:8000/health
+```

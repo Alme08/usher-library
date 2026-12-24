@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JSX, MouseEvent } from "react";
 
+import {
+  ArrowLeftIcon,
+  BookOpenIcon,
+  EyeIcon,
+  EyeOffIcon,
+} from "../../components/Icons.tsx";
 import type { AnnotationItem } from "../../lib/api/annotations.ts";
 import type { BookDetail, ChapterDetail, Paragraph } from "../../lib/api/books.ts";
 import { DEFAULT_HANDWRITING_SLUG, DEFAULT_INK_STYLE_SLUG } from "../../lib/api/profile.ts";
@@ -309,30 +315,34 @@ export function ScrollReader({
         <div className="scroll-topbar-inner">
           <a
             href={buildLibraryPath()}
-            className="ghost-control ghost-control--paper"
+            className="nav-link nav-link--paper"
             onClick={handleBackToLibrary}
           >
-            Library
+            <ArrowLeftIcon />
+            <span>Library</span>
           </a>
           <p className="scroll-topbar-title">{book.title}</p>
           <div className="scroll-topbar-actions">
             <button
               type="button"
-              className="ghost-control ghost-control--paper"
+              className={showMarks ? "nav-link nav-link--paper nav-link--active" : "nav-link nav-link--paper"}
               aria-pressed={!showMarks}
               onClick={onToggleShowMarks}
             >
-              {showMarks ? "Hide marks" : "Show marks"}
+              {showMarks ? <EyeIcon /> : <EyeOffIcon />}
+              <span>{showMarks ? "Marks" : "Hidden"}</span>
             </button>
             {canUseBookMode && (
               <button
                 type="button"
-                className="ghost-control ghost-control--paper"
+                className="nav-link nav-link--paper"
                 onClick={onSwitchToBook}
               >
-                Book mode
+                <BookOpenIcon />
+                <span>Book</span>
               </button>
             )}
+            <span className="nav-divider nav-divider--paper" aria-hidden="true" />
             <AuthControls
               auth={auth}
               returnTo={buildBookPath(book.slug)}

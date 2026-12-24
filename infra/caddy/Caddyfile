@@ -17,7 +17,7 @@
 		-Server
 	}
 
-	@backend path /api/* /auth/* /health
+	@backend path /api/* /auth/*
 	handle @backend {
 		reverse_proxy backend:8000 {
 			# Overwrite X-Forwarded-For with the verified TCP peer IP so clients

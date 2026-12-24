@@ -5,6 +5,7 @@
 .env.*
 !.env.example
 .verify-stack
+backups
 backend
 docs
 scripts

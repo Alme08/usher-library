@@ -1,137 +1,95 @@
 # Usher Library
 
-Collaborative reading platform centered initially on *The Fall of the House of Usher* by Edgar Allan Poe.
-The book is the heart of the experience; social interaction lives around the text, not as an independent feed.
+Collaborative literary reading platform centered on *The Fall of the House of Usher* by Edgar Allan Poe.
+The book is the protagonist; highlights, handwritten marginalia, contextual comments, and subtle Page Wear live quietly around the text rather than in a social feed.
 
-This repository hosts the frontend, backend and infrastructure as a single monorepo, managed with Docker Compose for local development.
+## Features (v1)
+
+- **Public reading without an account:** Book Mode (two-page desktop spread with responsive reflow) and Scroll Mode (desktop sidenotes and mobile continuous reading) with persistent canonical reading position.
+- **Keycloak OIDC authentication & server-side sessions:** Authorization Code + PKCE (`S256`), RS256 JWKS verification, opaque `HttpOnly` / `Secure` / `SameSite=Lax` cookies, CSRF protection (`Origin` + `X-CSRF-Token`), and fail-closed Redis sessions.
+- **Reader Identity (`/profile`):** Customizable display name, username, handwriting typeface, historical ink style, and paper texture (all self-hosted offline fonts and WCAG AA palettes).
+- **Collaborative annotations & marginalia:** Canonical UTF-16 half-open text ranges (`[start_offset, end_offset)`), line-aligned margin notes on desktop, Genius-style numeric badges and Bottom Sheet on mobile, collective density by distinct readers, derived **Page Wear**, and a clean-edition *Hide marks* toggle.
+- **Contextual flat comments:** Single-level editorial discussion attached directly to each annotation (`Annotation → Comment`) with reactive `comment_count`.
+- **Administrative moderation (`/admin`):** Role-enforced `ADMIN` desk for hiding/restoring comments, removing annotations, suspending/reactivating accounts (with immediate Redis session revocation), changing roles with anti-lockout guardrails, and inspecting the append-only `audit_events` log.
+- **Performance & production hardening:** Fail-open Redis read-through caching for books, styles, public profiles, and chapter annotations; fail-closed atomic Lua Redis rate limiting; HTTP security headers + `X-Request-ID`; and a production Caddy edge topology (`compose.prod.yaml`).
 
 ## Repository structure
 
 ```text
-compose.yaml            Docker Compose orchestration for local development
-backend/                Python + FastAPI application
-frontend/               React + TypeScript + Vite application
-infra/                  Container assets (Keycloak realm export)
-content/                Source book content (seeded by a later spec)
-docs/                   Product, architecture, decisions and SDD specs
+compose.yaml            Docker Compose for local development (Vite HMR + direct ports)
+compose.prod.yaml       Docker Compose for production behind Caddy HTTPS
+backend/                Python + FastAPI modular monolith, domain, Alembic migrations, CLI
+frontend/               React + TypeScript + Vite SPA (pnpm)
+infra/                  Keycloak dev realm export and Caddy production edge assets
+content/                Canonical public-domain book source text
+scripts/                Local CI mirror (verify.sh) and PostgreSQL backup/restore scripts
+docs/                   Product vision, glossary, architecture, ADRs, deployment runbook & specs
 ```
-
-The full architecture and design constraints live under `docs/architecture/` and `AGENTS.md`.
 
 ## Prerequisites
 
-The development environment runs entirely in containers. The host machine only needs a container runtime.
+The development environment runs entirely in containers:
 
-- **Docker Engine** (24.x or newer recommended)
-- **Docker Compose v2** (bundled with recent Docker Engine)
+- **Docker Engine** (24.x or newer)
+- **Docker Compose v2**
 
-No Python, PostgreSQL, Redis, Keycloak or Node.js runtime is required on the host: everything runs inside the containers started by Compose.
+## Quick start (local development)
 
-> On Linux, make sure your user can talk to the Docker daemon (member of the `docker` group, or rootless setup).
-
-## Quick start
-
-From a freshly cloned repository:
-
-1. Copy the example environment file (the defaults already work for local development):
+1. Copy the example environment file:
    ```bash
    cp .env.example .env
    ```
-2. Bring the full environment up with a single command:
+2. Start the full development stack:
    ```bash
-   docker compose up
+   docker compose up -d --build --wait
    ```
+3. Open the reading room at http://localhost:5173/ (Keycloak admin console at http://localhost:8080/).
 
-On first run Compose will:
+To promote your local reader account to `ADMIN` after signing in once:
+```bash
+docker compose exec backend python -m app.cli promote-admin <your_username>
+```
 
-- Build the backend and frontend development images.
-- Start PostgreSQL, Redis and Keycloak on the internal network.
-- Apply pending database migrations automatically on the backend startup.
-- Serve the provisional frontend page and expose the backend `/health` endpoint on direct host ports.
-
-Stop the environment with `Ctrl+C`, or in another terminal:
-
+Stop the environment with:
 ```bash
 docker compose down
 ```
+*(Avoid `down -v` if you want to keep your local PostgreSQL annotations and Keycloak users.)*
 
 ## Useful commands
 
-All commands below run from the repository root using `compose.yaml`; they are listed here as a reference and will be expanded in later specs.
-
 ```bash
-# Run backend tests (pytest, inside the backend container)
-docker compose exec backend pytest
+# Backend lint & unit/security tests
+docker compose exec backend sh -c "ruff check . && pytest -q"
 
-# Run frontend tests (node --test, inside the frontend container)
-docker compose exec frontend pnpm test
+# Frontend lint, typecheck, unit tests & production build
+docker compose exec frontend sh -c "pnpm run lint && pnpm run typecheck && node --test && pnpm run build"
 
-# Manual migration cycle (apply / revert / re-apply)
-docker compose exec backend alembic upgrade head
-docker compose exec backend alembic downgrade base
-docker compose exec backend alembic upgrade head
+# Manual PostgreSQL backup (dev or prod)
+COMPOSE_FILE=compose.yaml ./scripts/backup-db.sh
 ```
 
-## Local verification
+## Local verification (CI mirror)
 
-The single command that runs the same verification locally as in
-the remote CI is:
+Run the exact same four-stage verification suite that runs in GitHub Actions:
 
 ```bash
 ./scripts/verify.sh [backend|frontend|database|stack|all]
 ```
 
-- `backend` — `ruff check . && pytest -q` inside the backend image.
-- `frontend` — `pnpm run lint && pnpm run typecheck && node --test && pnpm run build`
-  inside the frontend image.
-- `database` — disposable PostgreSQL + Redis on a dedicated network,
-  with the migration cycle (`alembic upgrade head` →
-  `alembic downgrade base` → `alembic upgrade head`) and the
-  integration battery after each `upgrade head`.
-- `stack` — full recorrido de arranque under its own Compose project
-  (`-p usher-verify`), so the recorrido never touches the
-  development stack. The verification project uses ports 18000 and
-  15173 instead of the dev ports 8000 and 5173, and its network
-  and volumes are prefixed `usher-verify_*` (the temporary
-  compose file generated inside the script strips the fixed
-  `name:` lines from `compose.yaml`). The teardown
-  inside the script removes only the verification project's
-  resources.
-- `all` (default) — runs `backend`, `frontend`, `database` and `stack`
-  in order. This is the complete project verification: the same
-  four jobs the remote CI runs locally in one command.
+- `backend` — builds the backend image and runs `ruff check . && pytest -q`.
+- `frontend` — builds the frontend image, runs `pnpm run lint && pnpm run typecheck && node --test && pnpm run build`, validates `compose.prod.yaml`, and builds/validates the production Caddy edge image (`caddy validate`).
+- `database` — spins up disposable PostgreSQL + Redis, verifies `alembic upgrade head → downgrade base → upgrade head`, and runs all real PostgreSQL + Redis integration tests.
+- `stack` — runs a full isolated Compose startup walkthrough (`-p usher-verify`) without touching development volumes.
+- `all` (default) — runs all four sections in order.
 
-The script's only resources are the verification project's own.
-Concretely:
+## Production deployment
 
-- the `database` section creates `usher-verify-db` and
-  `usher-verify-redis` on the disposable network
-  `usher_verify_net`; the script removes them on exit.
-- the `stack` section brings up the verification project
-  (`usher-verify_*`) on the host ports 18000 and 15173; the
-  script removes the project, its network and its volumes on
-  exit.
+See [docs/deployment.md](docs/deployment.md) for the complete VPS deployment runbook (`compose.prod.yaml`, Caddy automatic HTTPS, Keycloak production setup, `promote-admin`, and PostgreSQL backup/restore procedures).
 
-The development project (`usher-library` / `usher_net` /
-`usher_postgres_data` / `usher_redis_data` / `usher_keycloak_data`)
-is never read, modified or removed by `./scripts/verify.sh`. The
-recorrido de arranque can therefore run with the development stack
-already up — the verification stack stays strictly inside its own
-namespace.
+## Architecture & specs
 
-## Configuration
-
-Local configuration is loaded from a `.env` file at the repository root, which is **not** committed (see `.gitignore`). The committed `.env.example` ships only non-sensitive development placeholders; never put real secrets in it.
-
-For the full configuration surface, see `docs/architecture/` and the active spec under `docs/specs/`.
-
-## Documentation
-
-- `AGENTS.md` — operating manual and core invariants for agents and contributors.
-- `docs/architecture/` — architecture overview, system, database, authentication, security, infrastructure.
-- `docs/decisions/` — Architecture Decision Records (ADRs).
-- `docs/specs/` — Spec-Driven Development specs, plans and tasks.
-
-## License
-
-Released under the MIT License. See [LICENSE](LICENSE) for details.
+- [docs/product/vision.md](docs/product/vision.md) & [docs/product/glossary.md](docs/product/glossary.md)
+- [docs/architecture/](docs/architecture/) (`overview.md`, `system.md`, `database.md`, `authentication.md`, `security.md`, `infrastructure.md`)
+- [docs/decisions/](docs/decisions/) (`ADR-0001` through `ADR-0011`)
+- [docs/specs/](docs/specs/) (`001` through `012`)

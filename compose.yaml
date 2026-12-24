@@ -84,9 +84,9 @@ services:
       # Exposed for browser OIDC redirects during local development.
       - "${KEYCLOAK_PORT:-8080}:8080"
     volumes:
-      # Read-only mount of the realm definition. Keeping it read-only
-      # prevents container processes from mutating the source file.
+      # Read-only mount of the realm definition and bespoke login theme.
       - ./infra/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - ./infra/keycloak/themes/usher-library:/opt/keycloak/themes/usher-library:ro
       - keycloak_data:/opt/keycloak/data
     networks:
       - usher_net

@@ -1,0 +1,246 @@
+/* Bespoke Keycloak 24 login & registration theme for Usher Library.
+ * Matches the warm dark study desk, parchment folio, serif typography,
+ * and restrained oxblood accent of the collaborative reading room.
+ */
+
+:root {
+  --usher-desk: #191a1d;
+  --usher-paper: #efebe2;
+  --usher-paper-subtle: #e7e1d5;
+  --usher-paper-edge: #d8d0c1;
+  --usher-ink: #1f1d19;
+  --usher-ink-secondary: #5c574e;
+  --usher-ink-muted: #676157;
+  --usher-accent: #6b3438;
+  --usher-accent-hover: #522529;
+  --usher-rule: rgba(31, 29, 25, 0.16);
+  --usher-rule-strong: rgba(31, 29, 25, 0.36);
+  --usher-font: "EB Garamond", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+}
+
+/* Replace default gray polygon backdrop with warm lamplit study desk */
+html,
+body,
+.login-pf,
+.login-pf body {
+  min-height: 100vh;
+  background-color: var(--usher-desk) !important;
+  background-image:
+    radial-gradient(ellipse 64% 52% at 50% 34%, rgba(210, 178, 134, 0.085), transparent 64%),
+    radial-gradient(circle at 20% 80%, rgba(107, 52, 56, 0.08), transparent 52%) !important;
+  background-repeat: no-repeat !important;
+  background-size: cover !important;
+  font-family: var(--usher-font) !important;
+  color: var(--usher-ink) !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+.login-pf-page {
+  padding-top: clamp(2.5rem, 8vh, 5.5rem) !important;
+  padding-bottom: 3rem !important;
+}
+
+/* Header wordmark replacing the default Keycloak bitmap logo */
+#kc-header {
+  color: #e5e0d5 !important;
+  margin-bottom: 1.75rem !important;
+}
+
+#kc-header-wrapper {
+  padding: 0 !important;
+  font-family: var(--usher-font) !important;
+  font-size: 2rem !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.03em !important;
+  text-transform: none !important;
+  color: #e5e0d5 !important;
+}
+
+div.kc-logo-text {
+  background-image: none !important;
+  height: auto !important;
+  width: auto !important;
+  margin: 0 auto !important;
+  text-align: center !important;
+}
+
+div.kc-logo-text span {
+  display: inline-block !important;
+  font-family: var(--usher-font) !important;
+  font-size: 2rem !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.025em !important;
+  color: #e5e0d5 !important;
+}
+
+div.kc-logo-text::after {
+  content: "A quiet collaborative reading room";
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 1.02rem;
+  font-style: italic;
+  font-weight: 400;
+  color: #9f998d;
+  letter-spacing: 0.01em;
+}
+
+/* Parchment folio card (removes PatternFly bright blue top stripe) */
+.card-pf {
+  max-width: 28rem !important;
+  margin: 0 auto !important;
+  padding: 2.35rem 2.4rem 2rem !important;
+  background-color: var(--usher-paper) !important;
+  border: 1px solid var(--usher-paper-edge) !important;
+  border-top: 3px solid var(--usher-accent) !important;
+  border-radius: 3px !important;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.58),
+    0 4px 16px rgba(0, 0, 0, 0.36) !important;
+}
+
+.login-pf-header {
+  margin-bottom: 1.5rem !important;
+  padding-bottom: 0.9rem !important;
+  border-bottom: 1px solid var(--usher-rule) !important;
+}
+
+#kc-page-title {
+  margin: 0 !important;
+  font-family: var(--usher-font) !important;
+  font-size: 1.65rem !important;
+  font-weight: 500 !important;
+  color: var(--usher-ink) !important;
+  text-align: center !important;
+}
+
+/* Labels & inputs */
+.pf-c-form__label-text,
+label.control-label,
+.login-pf-page label {
+  font-family: var(--usher-font) !important;
+  font-size: 1rem !important;
+  font-weight: 500 !important;
+  color: var(--usher-ink-secondary) !important;
+}
+
+.pf-c-form-control,
+input[type="text"],
+input[type="email"],
+input[type="password"] {
+  font-family: var(--usher-font) !important;
+  font-size: 1.05rem !important;
+  color: var(--usher-ink) !important;
+  background-color: rgba(255, 255, 255, 0.58) !important;
+  border: 1px solid var(--usher-rule-strong) !important;
+  border-bottom-color: var(--usher-rule-strong) !important;
+  border-radius: 3px !important;
+  padding: 0.5rem 0.72rem !important;
+  height: auto !important;
+  box-shadow: none !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease !important;
+}
+
+.pf-c-form-control:focus,
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus {
+  outline: none !important;
+  border-color: var(--usher-accent) !important;
+  box-shadow: 0 0 0 2px rgba(107, 52, 56, 0.22) !important;
+}
+
+/* Password visibility toggle button */
+.pf-c-input-group .pf-c-button.pf-m-control {
+  background-color: var(--usher-paper-subtle) !important;
+  border: 1px solid var(--usher-rule-strong) !important;
+  border-left: 0 !important;
+  color: var(--usher-ink-secondary) !important;
+  border-radius: 0 3px 3px 0 !important;
+}
+
+.pf-c-input-group .pf-c-button.pf-m-control:hover {
+  color: var(--usher-ink) !important;
+}
+
+/* Primary Sign In / Register button */
+#kc-login,
+input[type="submit"].pf-m-primary,
+.pf-c-button.pf-m-primary {
+  width: 100% !important;
+  padding: 0.68rem 1.25rem !important;
+  margin-top: 0.45rem !important;
+  font-family: var(--usher-font) !important;
+  font-size: 1.08rem !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.015em !important;
+  color: var(--usher-paper) !important;
+  background-color: var(--usher-accent) !important;
+  border: 1px solid var(--usher-accent) !important;
+  border-radius: 3px !important;
+  cursor: pointer !important;
+  transition: background-color 150ms ease, border-color 150ms ease !important;
+}
+
+#kc-login:hover,
+input[type="submit"].pf-m-primary:hover,
+.pf-c-button.pf-m-primary:hover {
+  background-color: var(--usher-accent-hover) !important;
+  border-color: var(--usher-accent-hover) !important;
+}
+
+/* Secondary footer ("New user? Register" / "Back to Login") */
+#kc-info {
+  margin: 1.45rem -2.4rem -2rem !important;
+}
+
+#kc-info-wrapper {
+  padding: 1.05rem 2rem !important;
+  background-color: var(--usher-paper-subtle) !important;
+  border-top: 1px solid var(--usher-rule) !important;
+  border-radius: 0 0 3px 3px !important;
+  font-size: 0.98rem !important;
+  color: var(--usher-ink-secondary) !important;
+  text-align: center !important;
+}
+
+.login-pf-page a,
+#kc-registration a,
+#kc-form-options a {
+  color: var(--usher-accent) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 0.2em !important;
+}
+
+.login-pf-page a:hover,
+#kc-registration a:hover,
+#kc-form-options a:hover {
+  color: var(--usher-accent-hover) !important;
+}
+
+/* Inline validation and error alerts */
+.pf-c-alert.pf-m-danger,
+.alert-error {
+  background-color: rgba(107, 29, 34, 0.08) !important;
+  border: 1px solid rgba(107, 29, 34, 0.35) !important;
+  border-radius: 3px !important;
+  color: #6b1d22 !important;
+  font-family: var(--usher-font) !important;
+}
+
+.pf-c-alert__title,
+.kc-feedback-text {
+  color: #6b1d22 !important;
+  font-family: var(--usher-font) !important;
+  font-size: 0.96rem !important;
+}
+
+@media (max-width: 600px) {
+  .card-pf {
+    margin: 0 1rem !important;
+    padding: 1.75rem 1.4rem 1.5rem !important;
+  }
+
+  #kc-info {
+    margin: 1.25rem -1.4rem -1.5rem !important;
+  }
+}
