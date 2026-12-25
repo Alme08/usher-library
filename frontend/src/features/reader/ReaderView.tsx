@@ -18,7 +18,7 @@ import {
   groupPagesIntoSpreads,
   paginateParagraphs,
 } from "./pagination.ts";
-import type { PaginationOptions } from "./pagination.ts";
+import type { ReaderPage } from "./pagination.ts";
 import {
   loadReadingMode,
   loadReadingPosition,
@@ -65,11 +65,14 @@ export function ReaderView({ slug, auth, onNavigate }: ReaderViewProps): JSX.Ele
     readonly title: string;
     readonly annotationIds: readonly string[];
   } | null>(null);
-  const [pageMetrics, setPageMetrics] = useState<Required<PaginationOptions>>({
-    maxLinesPerPage: 16,
-    charsPerLine: 48,
-    firstPageReservedLines: 4,
-  });
+  const [measuredPages, setMeasuredPages] = useState<{
+    readonly chapterId: string;
+    readonly pages: readonly ReaderPage[];
+  } | null>(null);
+
+  const handlePagesMeasured = useCallback((chapterId: string, nextPages: readonly ReaderPage[]) => {
+    setMeasuredPages({ chapterId, pages: nextPages });
+  }, []);
 
   useEffect(() => {
     if (state.kind === "ready") {
@@ -148,12 +151,17 @@ export function ReaderView({ slug, auth, onNavigate }: ReaderViewProps): JSX.Ele
   const effectiveMode: ReadingMode = isDesktop ? preferredMode : "scroll";
 
   // Skip Book Mode pagination while Scroll Mode is active (especially on mobile).
+  // Prefer exact DOM-measured pages once BookSpread measures the live viewport,
+  // falling back to the pure heuristic paginator on first paint.
   const pages = useMemo(() => {
     if (state.kind !== "ready" || effectiveMode !== "book") {
       return [];
     }
-    return paginateParagraphs(state.chapter.paragraphs, pageMetrics);
-  }, [effectiveMode, pageMetrics, state]);
+    if (measuredPages && measuredPages.chapterId === state.chapter.id) {
+      return measuredPages.pages;
+    }
+    return paginateParagraphs(state.chapter.paragraphs);
+  }, [effectiveMode, measuredPages, state]);
 
   const spreads = useMemo(() => groupPagesIntoSpreads(pages), [pages]);
 
@@ -337,7 +345,7 @@ export function ReaderView({ slug, auth, onNavigate }: ReaderViewProps): JSX.Ele
           onSelectAnnotationIds={openDrawerByIds}
           onOpenAnnotations={openDrawerWithItems}
           onSpreadChange={handleSpreadChange}
-          onMetricsChange={setPageMetrics}
+          onPagesMeasured={handlePagesMeasured}
           onSwitchToScroll={() => handleModeChange("scroll")}
           onNavigate={onNavigate}
         />

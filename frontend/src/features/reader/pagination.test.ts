@@ -155,6 +155,57 @@ test("findSpreadIndexForParagraph navigates cleanly across spreads within one sp
   }
 });
 
+test("paginateParagraphs splits medium prose paragraphs to fill remaining page space", () => {
+  const first = makeParagraph(
+    1,
+    Array.from({ length: 65 }, (_, i) => `autumn${i}`).join(" "),
+  );
+  const second = makeParagraph(
+    2,
+    Array.from({ length: 55 }, (_, i) => `gloom${i}`).join(" "),
+  );
+
+  // With maxLinesPerPage=16 and charsPerLine=48, first takes ~10 lines leaving ~5+ lines,
+  // and second takes ~8 lines (<= maxLines). Prose should split across page 1 and 2
+  // instead of dumping the remaining 5+ lines blank.
+  const pages = paginateParagraphs([first, second], {
+    maxLinesPerPage: 16,
+    charsPerLine: 48,
+    firstPageReservedLines: 0,
+  });
+
+  assert.equal(pages.length, 2);
+  const page1Ids = pages[0]!.fragments.map((f) => f.paragraph.id);
+  const page2Ids = pages[1]!.fragments.map((f) => f.paragraph.id);
+  assert.deepEqual(page1Ids, ["p-1", "p-2"]);
+  assert.deepEqual(page2Ids, ["p-2"]);
+
+  // Widow control: page 2 should carry more than a lone 1-word / 1-line remainder.
+  const p2OnPage2 = pages[1]!.fragments[0]!;
+  const trailingText = p2OnPage2.paragraph.text.slice(p2OnPage2.startOffset, p2OnPage2.endOffset);
+  assert.ok(estimateTextLines(trailingText, 48) >= 2);
+});
+
+test("paginateParagraphs packs consecutive short verse stanzas onto one page when they fit", () => {
+  const stanza1 = makeParagraph(
+    10,
+    "I.\nIn the greenest of our valleys\nBy good angels tenanted,\nOnce a fair and stately palace—\nRadiant palace—reared its head.\nIn the monarch Thought's dominion—\nIt stood there!\nNever seraph spread a pinion\nOver fabric half so fair.",
+  );
+  const stanza2 = makeParagraph(
+    11,
+    "II.\nBanners yellow, glorious, golden,\nOn its roof did float and flow;\n(This—all this—was in the olden\nTime long ago)\nAnd every gentle air that dallied,\nIn that sweet day,\nAlong the ramparts plumed and pallid,\nA winged odour went away.",
+  );
+
+  const pages = paginateParagraphs([stanza1, stanza2], {
+    maxLinesPerPage: 19,
+    charsPerLine: 55,
+    firstPageReservedLines: 0,
+  });
+
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0]!.fragments.length, 2);
+});
+
 test("paginateParagraphs handles empty paragraph list", () => {
   assert.deepEqual(paginateParagraphs([]), []);
   assert.deepEqual(groupPagesIntoSpreads([]), []);

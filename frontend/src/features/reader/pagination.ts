@@ -38,7 +38,8 @@ export interface PaginationOptions {
 const DEFAULT_MAX_LINES_PER_PAGE = 16;
 const DEFAULT_CHARS_PER_LINE = 48;
 const DEFAULT_FIRST_PAGE_RESERVED_LINES = 4;
-const MIN_ORPHAN_LINES = 3;
+const MIN_ORPHAN_LINES = 2;
+const MIN_WIDOW_LINES = 2;
 
 interface Token {
   readonly start: number;
@@ -78,15 +79,15 @@ function skipLeadingWhitespace(text: string, offset: number): number {
 function paragraphSpacingLines(paragraph: Paragraph, isContinuation: boolean): number {
   const role = classifyParagraph(paragraph);
   if (role === "epigraph") {
-    return isContinuation ? 1.0 : 2.2;
+    return isContinuation ? 0.6 : 1.5;
   }
   if (role === "verse") {
-    return isContinuation ? 1.0 : 1.8;
+    return isContinuation ? 0.5 : 0.9;
   }
   if (role === "footnote") {
-    return isContinuation ? 1.0 : 1.8;
+    return isContinuation ? 0.6 : 1.5;
   }
-  return 0.85;
+  return 0.45;
 }
 
 /**
@@ -269,11 +270,15 @@ export function paginateParagraphs(
         break;
       }
 
-      // If this page already has content and very little room remains (or a short
-      // paragraph fits whole on a fresh page), start a fresh page to avoid orphans.
+      // Keep short verse stanzas and epigraphs unbroken when they fit on one page,
+      // and avoid leaving fewer than MIN_ORPHAN_LINES at the bottom of a page.
+      // Prose paragraphs otherwise flow naturally across pages so pages stay full.
+      const role = classifyParagraph(paragraph);
+      const keepWholeOnFreshPage =
+        (role === "verse" || role === "epigraph") && fullLinesNeeded <= maxLines;
       if (
         currentFragments.length > 0 &&
-        (remainingBudget < MIN_ORPHAN_LINES || fullLinesNeeded <= maxLines)
+        (remainingBudget < MIN_ORPHAN_LINES || keepWholeOnFreshPage)
       ) {
         flushPage();
         continue;
@@ -282,7 +287,22 @@ export function paginateParagraphs(
       // Split the paragraph cleanly on a word/newline boundary within the page budget.
       const sliceBudget = Math.max(1, Math.floor(remainingBudget));
       const endOffset = findSliceEndOffset(text, cursor, sliceBudget, charsPerLine);
-      const safeEnd = endOffset > cursor ? endOffset : text.length;
+      let safeEnd = endOffset > cursor ? endOffset : text.length;
+
+      // Widow control for prose: avoid carrying a lone 1-line remainder onto the
+      // next page when pulling one line back keeps the current page well-filled.
+      if (role === "prose" && sliceBudget >= MIN_ORPHAN_LINES + 2) {
+        const tentativeNext = skipLeadingWhitespace(text, safeEnd);
+        if (tentativeNext < text.length) {
+          const remainderLines = estimateTextLines(text.slice(tentativeNext), charsPerLine);
+          if (remainderLines < MIN_WIDOW_LINES) {
+            const pulledEnd = findSliceEndOffset(text, cursor, sliceBudget - 1, charsPerLine);
+            if (pulledEnd > cursor && pulledEnd < safeEnd) {
+              safeEnd = pulledEnd;
+            }
+          }
+        }
+      }
 
       currentFragments.push({
         paragraph,

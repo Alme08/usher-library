@@ -17,7 +17,8 @@ import { computePageWearForFragments } from "../annotations/pageWear.ts";
 import { AuthControls } from "../auth/AuthControls.tsx";
 import type { AuthState } from "../auth/useAuth.ts";
 import { ParagraphBlock } from "./ParagraphBlock.tsx";
-import type { BookSpreadPages, PaginationOptions, ReaderPage } from "./pagination.ts";
+import { paginateParagraphsInDom } from "./domPagination.ts";
+import type { BookSpreadPages, ReaderPage } from "./pagination.ts";
 
 interface BookSpreadProps {
   readonly book: BookDetail;
@@ -32,7 +33,7 @@ interface BookSpreadProps {
   readonly onSelectAnnotationIds: (annotationIds: readonly string[], title: string) => void;
   readonly onOpenAnnotations: (annotations: readonly AnnotationItem[], title: string) => void;
   readonly onSpreadChange: (nextIndex: number) => void;
-  readonly onMetricsChange: (metrics: Required<PaginationOptions>) => void;
+  readonly onPagesMeasured: (chapterId: string, pages: readonly ReaderPage[]) => void;
   readonly onSwitchToScroll: () => void;
   readonly onNavigate: (path: string) => void;
 }
@@ -43,9 +44,6 @@ interface LeafTurnState {
   readonly fromSpread: BookSpreadPages;
   readonly toSpread: BookSpreadPages;
 }
-
-const PROBE_SAMPLE =
-  "During the whole of a dull, dark, and soundless day in the autumn of the year";
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -67,15 +65,14 @@ export function BookSpread({
   onSelectAnnotationIds,
   onOpenAnnotations,
   onSpreadChange,
-  onMetricsChange,
+  onPagesMeasured,
   onSwitchToScroll,
   onNavigate,
 }: BookSpreadProps): JSX.Element {
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const probeRef = useRef<HTMLSpanElement | null>(null);
   const versoPageRef = useRef<HTMLElement | null>(null);
   const rectoPageRef = useRef<HTMLElement | null>(null);
-  const lastMetricsRef = useRef<Required<PaginationOptions> | null>(null);
+  const lastLayoutKeyRef = useRef<string | null>(null);
   const [leafTurn, setLeafTurn] = useState<LeafTurnState | null>(null);
 
   const safeIndex = Math.min(Math.max(spreadIndex, 0), Math.max(spreads.length - 1, 0));
@@ -106,51 +103,37 @@ export function BookSpread({
     [onSpreadChange, safeIndex, spreads],
   );
 
-  // Measure the real rendered page body and font metrics so every page fits
-  // inside the viewport without inner scrollbars or clipped lines.
+  // Measure exact page breaks against the live rendered page body and fonts so
+  // every page fills cleanly down to the bottom margin without clipping or gaps.
   useEffect(() => {
     const bodyEl = bodyRef.current;
-    const probeEl = probeRef.current;
-    if (!bodyEl || !probeEl) {
+    if (!bodyEl) {
       return;
     }
 
+    let fontsReady = false;
+
     function measure(): void {
-      if (!bodyEl || !probeEl) return;
-      const bodyWidth = bodyEl.clientWidth;
-      const bodyHeight = bodyEl.clientHeight;
-      if (bodyWidth < 80 || bodyHeight < 120) return;
+      if (!bodyEl) return;
+      const rect = bodyEl.getBoundingClientRect();
+      if (rect.width < 80 || rect.height < 120) return;
 
-      const styles = window.getComputedStyle(probeEl);
-      const fontSize = Number.parseFloat(styles.fontSize) || 18;
-      const rawLineHeight = Number.parseFloat(styles.lineHeight);
-      const lineHeight = Number.isFinite(rawLineHeight) ? rawLineHeight : fontSize * 1.66;
-
-      const probeWidth = probeEl.getBoundingClientRect().width;
-      const avgCharWidth =
-        probeWidth > 0 ? probeWidth / PROBE_SAMPLE.length : fontSize * 0.45;
-
-      const charsPerLine = Math.max(22, Math.floor((bodyWidth * 0.86) / avgCharWidth));
-      const maxLinesPerPage = Math.max(6, Math.floor((bodyHeight - 24) / lineHeight));
-      const firstPageReservedLines = Math.max(3, Math.ceil(125 / lineHeight));
-
-      const prev = lastMetricsRef.current;
-      if (
-        prev &&
-        prev.charsPerLine === charsPerLine &&
-        prev.maxLinesPerPage === maxLinesPerPage &&
-        prev.firstPageReservedLines === firstPageReservedLines
-      ) {
+      const layoutKey = `${chapter.id}:${rect.width.toFixed(1)}x${rect.height.toFixed(1)}:${fontsReady ? "1" : "0"}`;
+      if (lastLayoutKeyRef.current === layoutKey) {
         return;
       }
 
-      const next: Required<PaginationOptions> = {
-        charsPerLine,
-        maxLinesPerPage,
-        firstPageReservedLines,
-      };
-      lastMetricsRef.current = next;
-      onMetricsChange(next);
+      const measured = paginateParagraphsInDom(chapter.paragraphs, {
+        containerEl: bodyEl,
+        chapterTitle: chapter.title,
+        bookAuthor: book.author,
+      });
+      if (!measured || measured.length === 0) {
+        return;
+      }
+
+      lastLayoutKeyRef.current = layoutKey;
+      onPagesMeasured(chapter.id, measured);
     }
 
     measure();
@@ -163,6 +146,7 @@ export function BookSpread({
     if (document.fonts && typeof document.fonts.ready?.then === "function") {
       void document.fonts.ready.then(() => {
         if (!cancelled) {
+          fontsReady = true;
           measure();
         }
       });
@@ -172,7 +156,7 @@ export function BookSpread({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [onMetricsChange]);
+  }, [book.author, chapter.id, chapter.paragraphs, chapter.title, onPagesMeasured]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
@@ -435,9 +419,6 @@ export function BookSpread({
               <div className="book-page-column">
                 <p className="book-running-head">{book.title}</p>
                 <div ref={bodyRef} className="book-page-body">
-                  <span ref={probeRef} className="book-measure-probe" aria-hidden="true">
-                    {PROBE_SAMPLE}
-                  </span>
                   {baseLeftPage.pageNumber === 1 && (
                     <header className="chapter-opening">
                       <h1 className="chapter-opening-title">{chapter.title}</h1>
