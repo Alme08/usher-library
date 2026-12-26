@@ -56,7 +56,8 @@ export function MarginNotes({
       const next = clusterAndPlaceNotes(measured, {
         currentUsername,
         bandThresholdPx: 54,
-        estimatedClusterHeightPx: 108,
+        estimatedClusterHeightPx: 128,
+        overflowExtraHeightPx: 42,
         minGapPx: 14,
         maxHeightPx,
         maxClusters: 3,
@@ -70,6 +71,63 @@ export function MarginNotes({
     observer?.observe(pageEl);
     return () => observer?.disconnect();
   }, [allPageNotes, currentUsername, pageNumber, pageRef, showMarks]);
+
+  // Post-layout safety pass against real rendered cluster heights so varying
+  // handwriting font metrics or overflow buttons can never overlap visually.
+  useLayoutEffect(() => {
+    const asideEl = asideRef.current;
+    if (!asideEl || clusters.length < 2) {
+      return;
+    }
+    const clusterEls = asideEl.querySelectorAll<HTMLElement>(".margin-note-cluster");
+    if (clusterEls.length !== clusters.length) {
+      return;
+    }
+
+    const maxBottom = Math.max(asideEl.clientHeight - 16, 160);
+    const minGap = 12;
+    let changed = false;
+    const adjusted: MarginCluster[] = [];
+    let prevBottom = 0;
+
+    for (let i = 0; i < clusters.length; i += 1) {
+      const current = clusters[i]!;
+      const elHeight = Math.ceil(clusterEls[i]!.getBoundingClientRect().height);
+      const prev = adjusted[adjusted.length - 1];
+      if (!prev) {
+        adjusted.push(current);
+        prevBottom = current.top + elHeight;
+        continue;
+      }
+      const minTop = prevBottom + minGap;
+      if (current.top >= minTop) {
+        adjusted.push(current);
+        prevBottom = current.top + elHeight;
+        continue;
+      }
+
+      changed = true;
+      if (minTop + elHeight <= maxBottom) {
+        adjusted.push({ ...current, top: minTop });
+        prevBottom = minTop + elHeight;
+      } else {
+        const mergedNotes = [...prev.notes, ...current.notes];
+        const gainedOverflowBtn = prev.overflowCount === 0 && mergedNotes.length > 1;
+        adjusted[adjusted.length - 1] = {
+          ...prev,
+          notes: mergedNotes,
+          overflowCount: Math.max(0, mergedNotes.length - 1),
+        };
+        if (gainedOverflowBtn) {
+          prevBottom += 40;
+        }
+      }
+    }
+
+    if (changed) {
+      setClusters(adjusted);
+    }
+  }, [clusters]);
 
   if (!showMarks || allPageNotes.length === 0) {
     return <aside className="book-margin" aria-hidden="true" />;

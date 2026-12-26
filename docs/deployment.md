@@ -81,32 +81,29 @@ On startup:
 
 ---
 
-## 4. Configure the Production Keycloak Realm
+## 4. Provision the Production Keycloak Realm
 
 Unlike local development (`compose.yaml`), `compose.prod.yaml` does **not** auto-import the development `realm-export.json` (which contains `localhost` redirects and development secrets).
 
-1. Open `https://<KEYCLOAK_SITE_ADDRESS>` and sign in with `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD`.
-2. Create realm **`usher-library`** with:
-   - **Require SSL:** `External requests` (or `All requests`)
-   - **Login theme (Realm settings → Themes):** `usher-library`
-   - **User registration:** Enabled (if open reader signup is desired)
-   - **Brute force detection:** Enabled
-3. Create confidential OIDC client **`usher-library-backend`**:
-   - **Client authentication:** On (confidential)
-   - **Standard flow:** Enabled; **Direct access grants:** Disabled
-   - **Valid redirect URIs:** `https://<SITE_ADDRESS>/auth/callback`
-   - **Valid post logout redirect URIs:** `https://<SITE_ADDRESS>/`
-   - **Web origins:** `https://<SITE_ADDRESS>`
-   - **Advanced → Proof Key for Code Exchange Code Challenge Method:** `S256`
-4. Copy the generated client secret from **Credentials**, put it in `KEYCLOAK_CLIENT_SECRET` in `.env`, and recreate the backend container:
-   ```bash
-   docker compose -f compose.prod.yaml up -d backend
-   ```
-5. Recommended: enable MFA/OTP for your administrator account inside Keycloak.
+Ensure `APP_ORIGIN`, `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`, and a strong random `KEYCLOAK_CLIENT_SECRET` are set in `.env`, then run the idempotent bootstrap script:
+
+```bash
+./scripts/bootstrap-keycloak-prod.sh
+```
+
+This configures the `usher-library` realm (`sslRequired=external`, `loginTheme=usher-library`, open reader registration without mandatory SMTP verification, brute-force protection, `RS256`) and the confidential `usher-library-backend` OIDC client (`PKCE S256`, exact `https://<SITE_ADDRESS>/auth/callback` redirect URI, and `https://<SITE_ADDRESS>/` post-logout URI).
+
+Recreate the backend container so it picks up the provisioned realm and client secret:
+
+```bash
+docker compose -f compose.prod.yaml up -d backend
+```
+
+*(Recommended: enable MFA/OTP for your administrator account inside the Keycloak admin console at `https://<KEYCLOAK_SITE_ADDRESS>`.)*
 
 ---
 
-## 5. Promote the First Application Administrator (`ADMIN`)
+## 5. Promote the First Application Administrator (`ADMIN`) & Optional Demo Seed
 
 Sign in once through `https://<SITE_ADDRESS>` so your reader account is provisioned in PostgreSQL, then promote it via the operational CLI:
 
@@ -114,7 +111,21 @@ Sign in once through `https://<SITE_ADDRESS>` so your reader account is provisio
 docker compose -f compose.prod.yaml exec backend python -m app.cli promote-admin <your_username>
 ```
 
-Refresh the browser — a quiet **Moderation** link will appear in the header pointing to `/admin`, and the action is recorded in `audit_events` (`source: "cli"`).
+Refresh the browser — a quiet **Moderation desk** option will appear in your reader account menu pointing to `/admin`, and the action is recorded in `audit_events` (`source: "cli"`).
+
+### Optional: Seed Curated Literary Demo Marginalia
+
+To populate *The Fall of the House of Usher* with 4 synthetic literary readers, 17 curated annotations (including overlapping passages that demonstrate collective density and Page Wear), and 9 contextual comments:
+
+```bash
+docker compose -f compose.prod.yaml exec backend python -m app.cli seed-demo
+```
+
+The command is fully idempotent and uses synthetic `demo:*` Keycloak subjects that cannot be logged into. To remove only demo records later without touching real reader accounts:
+
+```bash
+docker compose -f compose.prod.yaml exec backend python -m app.cli seed-demo --clean
+```
 
 ---
 

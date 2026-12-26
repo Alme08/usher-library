@@ -43,7 +43,8 @@ interface ScrollParagraphRowProps {
   readonly onOpenAnnotations: (annotations: readonly AnnotationItem[], title: string) => void;
 }
 
-const SIDENOTE_ESTIMATED_HEIGHT = 104;
+const SIDENOTE_ESTIMATED_HEIGHT = 128;
+const SIDENOTE_OVERFLOW_EXTRA_HEIGHT = 42;
 
 function ScrollParagraphRow({
   paragraph,
@@ -84,6 +85,7 @@ function ScrollParagraphRow({
           currentUsername,
           bandThresholdPx: 64,
           estimatedClusterHeightPx: SIDENOTE_ESTIMATED_HEIGHT,
+          overflowExtraHeightPx: SIDENOTE_OVERFLOW_EXTRA_HEIGHT,
           minGapPx: 14,
         }),
       );
@@ -98,7 +100,11 @@ function ScrollParagraphRow({
 
   const lastSidenote = sidenoteClusters[sidenoteClusters.length - 1];
   const sidenoteRailMinHeight =
-    showMarks && lastSidenote ? lastSidenote.top + SIDENOTE_ESTIMATED_HEIGHT : 0;
+    showMarks && lastSidenote
+      ? lastSidenote.top +
+      SIDENOTE_ESTIMATED_HEIGHT +
+      (lastSidenote.overflowCount > 0 ? SIDENOTE_OVERFLOW_EXTRA_HEIGHT : 0)
+      : 0;
   const wearLevel = useMemo(
     () => (showMarks ? computeParagraphCollectiveState(annotations).wearLevel : 0),
     [annotations, showMarks],
@@ -120,9 +126,8 @@ function ScrollParagraphRow({
             type="button"
             className="paragraph-note-indicator"
             style={{ top: `${cluster.top}px` }}
-            aria-label={`View ${cluster.notes.length} ${
-              cluster.notes.length === 1 ? "note" : "notes"
-            } on this passage`}
+            aria-label={`View ${cluster.notes.length} ${cluster.notes.length === 1 ? "note" : "notes"
+              } on this passage`}
             onClick={() =>
               onOpenAnnotations(
                 cluster.notes,

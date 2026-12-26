@@ -25,8 +25,10 @@ export interface MarginLayoutOptions {
   readonly currentUsername: string | null;
   /** Vertical distance (px) within which notes merge into one line cluster. */
   readonly bandThresholdPx: number;
-  /** Estimated visual height (px) of a rendered cluster for anti-overlap spacing. */
+  /** Estimated visual height (px) of a single-note cluster for anti-overlap spacing. */
   readonly estimatedClusterHeightPx: number;
+  /** Additional vertical height (px) reserved when a cluster renders an overflow button. */
+  readonly overflowExtraHeightPx?: number;
   /** Minimum vertical gap (px) between consecutive clusters. */
   readonly minGapPx?: number;
   /** Optional ceiling height (px) (e.g. Book Mode page height) to prevent clipping. */
@@ -61,6 +63,10 @@ export function clusterAndPlaceNotes(
   }
 
   const minGapPx = options.minGapPx ?? 10;
+  const overflowExtraHeightPx = options.overflowExtraHeightPx ?? 0;
+  const clusterHeight = (noteCount: number): number =>
+    options.estimatedClusterHeightPx + (noteCount > 1 ? overflowExtraHeightPx : 0);
+
   const sorted = [...items].sort((a, b) => {
     if (a.desiredTop !== b.desiredTop) {
       return a.desiredTop - b.desiredTop;
@@ -85,16 +91,17 @@ export function clusterAndPlaceNotes(
   for (const group of rawGroups) {
     const prev = placed[placed.length - 1];
     const minAllowedTop = prev
-      ? prev.top + options.estimatedClusterHeightPx + minGapPx
+      ? prev.top + clusterHeight(prev.notes.length) + minGapPx
       : 0;
     const candidateTop = Math.max(group.anchorTop, minAllowedTop);
+    const groupHeight = clusterHeight(group.notes.length);
 
     const exceedsCount =
       options.maxClusters !== undefined && placed.length >= options.maxClusters;
     const exceedsHeight =
       options.maxHeightPx !== undefined &&
       placed.length > 0 &&
-      candidateTop + options.estimatedClusterHeightPx > options.maxHeightPx;
+      candidateTop + groupHeight > options.maxHeightPx;
 
     if ((exceedsCount || exceedsHeight) && prev) {
       prev.notes.push(...group.notes);
@@ -103,7 +110,7 @@ export function clusterAndPlaceNotes(
 
     const finalTop =
       options.maxHeightPx !== undefined
-        ? Math.max(0, Math.min(candidateTop, Math.max(0, options.maxHeightPx - options.estimatedClusterHeightPx)))
+        ? Math.max(0, Math.min(candidateTop, Math.max(0, options.maxHeightPx - groupHeight)))
         : candidateTop;
 
     placed.push({ top: finalTop, notes: [...group.notes] });

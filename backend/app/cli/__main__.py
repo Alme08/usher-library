@@ -16,10 +16,12 @@ from app.application.moderation_service import (
     ModerationService,
 )
 from app.application.reader_profile_service import UserNotFoundError
+from app.cli.seed_demo import clean_demo_data, seed_demo_data
 from app.core.config import get_settings
 from app.domain.moderation import ModerationGuardrailError, ModerationValidationError
 from app.infrastructure.database import create_async_db_engine
 from app.infrastructure.moderation_repository import PostgresModerationRepository
+from app.infrastructure.public_cache import RedisPublicReadCache
 
 
 async def _run_promote_admin(username: str) -> int:
@@ -46,6 +48,36 @@ async def _run_promote_admin(username: str) -> int:
     return 0
 
 
+async def _run_seed_demo(*, clean: bool) -> int:
+    settings = get_settings()
+    engine = create_async_db_engine(settings.database_url)
+    cache = RedisPublicReadCache(redis_url=settings.redis_url)
+    try:
+        if clean:
+            summary = await clean_demo_data(engine)
+            await cache.invalidate_chapter_annotations()
+            print(
+                f"Removed demo records: {summary.users_removed} readers, "
+                f"{summary.annotations_removed} annotations, "
+                f"{summary.comments_removed} comments."
+            )
+        else:
+            summary = await seed_demo_data(engine)
+            await cache.invalidate_chapter_annotations()
+            print(
+                f"Seeded demo records: {summary.users_created} readers, "
+                f"{summary.annotations_created} annotations, "
+                f"{summary.comments_created} comments."
+            )
+    except Exception as exc:  # noqa: BLE001 - surface operational error cleanly
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        await cache.close()
+        await engine.dispose()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
@@ -59,9 +91,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     promote_parser.add_argument("username", help="Application username to promote.")
 
+    seed_parser = subparsers.add_parser(
+        "seed-demo",
+        help="Idempotently populate (or --clean) curated literary demo annotations and comments.",
+    )
+    seed_parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="Remove only synthetic demo:* accounts, annotations, and comments.",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "promote-admin":
         return asyncio.run(_run_promote_admin(args.username))
+    if args.command == "seed-demo":
+        return asyncio.run(_run_seed_demo(clean=args.clean))
     return 1
 
 
