@@ -6,6 +6,10 @@ A collaborative literary reading platform centered on *The Fall of the House of 
 
 ![Usher Library Book Mode spread with multi-reader marginalia and collective highlights](docs/assets/book-mode.png)
 
+## Demo
+
+https://github.com/user-attachments/assets/207f9294-8ee6-469f-8669-6385db7b0008
+
 ## Features (v1)
 
 - **Public reading without an account:** Desktop **Book Mode** (two-page spread with exact DOM-measured pagination, justified hyphenated typesetting, and a curved 5-segment 3D page turn) and **Scroll Mode** (desktop sidenotes + mobile continuous reading with Genius-style numeric badges and a Bottom Sheet), preserving canonical reading position across modes.
