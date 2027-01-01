@@ -67,3 +67,5 @@ backups/
 
 # Local agent skills and configuration
 .agents/
+AGENTS.md
+skills-lock.json
