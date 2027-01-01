@@ -162,6 +162,10 @@ run_section_backend() {
     # keycloak...). The plain ``docker run`` form rejects ``--no-deps``.
     docker compose -f "${COMPOSE_FILE}" run --rm --no-deps backend \
         sh -c "ruff check . && pytest -q" || return 1
+
+    # Validate the multi-stage production backend image (`infra/backend/Dockerfile`).
+    docker build -f "${REPO_ROOT}/infra/backend/Dockerfile" \
+        -t usher-library-backend-prod-verify "${REPO_ROOT}" || return 1
 }
 
 run_section_frontend() {

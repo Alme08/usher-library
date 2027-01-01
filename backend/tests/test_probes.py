@@ -35,7 +35,7 @@ class TestPostgresProbe:
             async def close(self) -> None:
                 return None
 
-        async def _fake_connect(**_kwargs: Any) -> _FakeConnection:
+        async def _fake_connect(*_args: Any, **_kwargs: Any) -> _FakeConnection:
             return _FakeConnection()
 
         settings = Settings(backend_port=8000)
@@ -47,10 +47,41 @@ class TestPostgresProbe:
         assert result == CheckResult(name="postgres", ok=True, detail=None)
 
     @pytest.mark.asyncio
+    async def test_forwards_normalized_dsn_and_ssl_mode_for_managed_postgres(self) -> None:
+        captured: dict[str, Any] = {}
+
+        class _FakeConnection:
+            async def execute(self, _query: str) -> str:
+                return "SELECT 1"
+
+            async def close(self) -> None:
+                return None
+
+        async def _fake_connect(dsn: str, **kwargs: Any) -> _FakeConnection:
+            captured["dsn"] = dsn
+            captured["kwargs"] = kwargs
+            return _FakeConnection()
+
+        settings = Settings(
+            database_url=(
+                "postgresql://owner:secret@ep-demo.neon.tech/neondb"
+                "?sslmode=require&channel_binding=require"
+            ),
+            probe_timeout_seconds=3.5,
+        )
+
+        with patch("app.infrastructure.probes.asyncpg.connect", _fake_connect):
+            result = await check_postgres(settings)
+
+        assert result == CheckResult(name="postgres", ok=True, detail=None)
+        assert captured["dsn"] == "postgresql://owner:secret@ep-demo.neon.tech/neondb"
+        assert captured["kwargs"] == {"timeout": 3.5, "ssl": "require"}
+
+    @pytest.mark.asyncio
     async def test_returns_failed_check_when_connection_refused(self) -> None:
         # Arrange: asyncpg.connect raises as if the port were closed.
 
-        async def _fake_connect(**_kwargs: Any) -> None:
+        async def _fake_connect(*_args: Any, **_kwargs: Any) -> None:
             raise ConnectionRefusedError("connection refused")
 
         settings = Settings(backend_port=8000)
@@ -76,7 +107,7 @@ class TestPostgresProbe:
             async def close(self) -> None:
                 return None
 
-        async def _fake_connect(**_kwargs: Any) -> _FakeConnection:
+        async def _fake_connect(*_args: Any, **_kwargs: Any) -> _FakeConnection:
             return _FakeConnection()
 
         settings = Settings(backend_port=8000)
@@ -184,7 +215,7 @@ class TestDefaultProbes:
             async def close(self) -> None:
                 return None
 
-        async def _fake_asyncpg_connect(**_kwargs: Any) -> _FakeAsyncpgConnection:
+        async def _fake_asyncpg_connect(*_args: Any, **_kwargs: Any) -> _FakeAsyncpgConnection:
             return _FakeAsyncpgConnection()
 
         class _FakeRedis:

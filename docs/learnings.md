@@ -13,6 +13,7 @@
 - **Alembic `version_num`**: la columna `alembic_version.version_num` por defecto es `VARCHAR(32)`; mantener todos los `revision` IDs ≤ 32 caracteres.
 - **`asyncpg` y `pg_catalog`**: columnas `"char"` (`pg_constraint.contype`, `confdeltype`) llegan como `bytes`; comparar con `bytes(row["kind"]) == b"f"`.
 - **SQLAlchemy Core `Table` con PK UUID**: declarar `server_default=sa.text("gen_random_uuid()")` en las columnas `id` para evitar `SAWarning` (promovido a error por `filterwarnings = ["error"]`) al insertar sin UUID explícito en Python.
+- **`asyncpg` y URLs libpq (Neon/Supabase)**: `asyncpg` y SQLAlchemy `postgresql+asyncpg` rechazan parámetros query `sslmode` y `channel_binding`; extraerlos con `app.domain.db_url.normalize_postgres_url` y pasar `ssl=<mode>` vía `connect_args` / kwargs.
 
 ## Frontend / Node
 - **TypeScript**: `verbatimModuleSyntax: true` exige `import type` para tipos.

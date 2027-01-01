@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
+from app.domain.db_url import normalize_postgres_url
+
 _PLACEHOLDER_MARKERS: Final[tuple[str, ...]] = (
     "change_me",
     "changeme",
@@ -31,6 +33,9 @@ class StartupSecurityInputs:
     postgres_password: str
     database_url: str
     keycloak_client_secret: str
+    oidc_issuer_url: str | None = None
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
 
 
 def _looks_like_placeholder(value: str) -> bool:
@@ -53,12 +58,31 @@ def validate_production_security_config(inputs: StartupSecurityInputs) -> None:
     violations: list[str] = []
     if not inputs.session_cookie_secure:
         violations.append("SESSION_COOKIE_SECURE must be true in production")
-    if _looks_like_placeholder(inputs.postgres_password):
-        violations.append("POSTGRES_PASSWORD must not be empty or a placeholder")
+
     if _looks_like_placeholder(inputs.database_url):
         violations.append("DATABASE_URL must not contain a placeholder password")
-    if _looks_like_placeholder(inputs.keycloak_client_secret):
-        violations.append("KEYCLOAK_CLIENT_SECRET must not be empty or a placeholder")
+    else:
+        try:
+            parsed_db = normalize_postgres_url(inputs.database_url)
+        except ValueError as exc:
+            violations.append(f"DATABASE_URL is invalid: {exc}")
+        else:
+            if not parsed_db.has_password:
+                violations.append("DATABASE_URL must include a non-empty password in production")
+
+    generic_issuer = (inputs.oidc_issuer_url or "").strip()
+    if generic_issuer:
+        if not generic_issuer.lower().startswith("https://"):
+            violations.append("OIDC_ISSUER_URL must use https:// in production")
+        if _looks_like_placeholder(inputs.oidc_client_id):
+            violations.append("OIDC_CLIENT_ID must not be empty or a placeholder")
+        if _looks_like_placeholder(inputs.oidc_client_secret):
+            violations.append("OIDC_CLIENT_SECRET must not be empty or a placeholder")
+    else:
+        if _looks_like_placeholder(inputs.postgres_password):
+            violations.append("POSTGRES_PASSWORD must not be empty or a placeholder")
+        if _looks_like_placeholder(inputs.keycloak_client_secret):
+            violations.append("KEYCLOAK_CLIENT_SECRET must not be empty or a placeholder")
 
     if violations:
         raise InsecureProductionConfigError("; ".join(violations))

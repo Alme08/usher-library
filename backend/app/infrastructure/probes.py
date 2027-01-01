@@ -22,6 +22,7 @@ from redis import exceptions as redis_exceptions
 
 from app.core.config import Settings, get_settings
 from app.domain.readiness import CheckResult
+from app.infrastructure.database import build_asyncpg_connect_args
 
 # A `Probe` is an awaitable that produces a `CheckResult`. Defining
 # the type alias here keeps the public API of the module self-explanatory.
@@ -64,23 +65,19 @@ def _format_detail(exc: BaseException) -> str:
 async def check_postgres(settings: Settings) -> CheckResult:
     """Probe PostgreSQL connectivity with a short timeout.
 
-    Opens an ``asyncpg`` connection, runs ``SELECT 1``, and closes it.
+    Opens an ``asyncpg`` connection from ``settings.database_url`` (with TLS
+    normalization for managed providers), runs ``SELECT 1``, and closes it.
     Any failure is converted to ``CheckResult(name="postgres", ok=False,
-    detail=...)`` so callers can identify the failing dependency. Uses
-    ``settings.probe_timeout_seconds`` so a hanging server cannot stall
-    the response.
+    detail=...)`` so callers can identify the failing dependency.
     """
     timeout = settings.probe_timeout_seconds
     try:
-        connection = await asyncpg.connect(
-            host=settings.postgres_host,
-            port=settings.postgres_port,
-            user=settings.postgres_user,
-            password=settings.postgres_password,
-            database=settings.postgres_db,
+        dsn, connect_kwargs = build_asyncpg_connect_args(
+            settings.database_url,
             timeout=timeout,
         )
-    except _POSTGRES_TRANSIENT_ERRORS as exc:
+        connection = await asyncpg.connect(dsn, **connect_kwargs)
+    except (*_POSTGRES_TRANSIENT_ERRORS, ValueError) as exc:
         return CheckResult(name="postgres", ok=False, detail=_format_detail(exc))
 
     try:

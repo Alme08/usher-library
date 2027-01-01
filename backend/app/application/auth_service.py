@@ -125,9 +125,9 @@ class SessionStorePort(Protocol):
 
 
 class OidcClientPort(Protocol):
-    """Boundary encapsulating Keycloak OIDC protocol interactions."""
+    """Boundary encapsulating OIDC protocol interactions."""
 
-    def build_authorization_url(
+    async def build_authorization_url(
         self,
         *,
         state: str,
@@ -135,15 +135,15 @@ class OidcClientPort(Protocol):
         code_challenge: str,
         redirect_uri: str,
     ) -> str:
-        """Build the Keycloak browser authorization URL."""
+        """Build the provider browser authorization URL."""
 
-    def build_logout_url(
+    async def build_logout_url(
         self,
         *,
         post_logout_redirect_uri: str,
         id_token_hint: str | None = None,
-    ) -> str:
-        """Build the optional Keycloak end-session URL."""
+    ) -> str | None:
+        """Build the optional provider end-session URL (or None if unsupported)."""
 
     async def exchange_code_and_verify(
         self,
@@ -223,7 +223,7 @@ class AuthService:
             return_to=safe_return,
         )
         await self._sessions.save_login_transaction(tx, ttl_seconds=self._login_state_ttl_seconds)
-        return self._oidc.build_authorization_url(
+        return await self._oidc.build_authorization_url(
             state=state,
             nonce=nonce,
             code_challenge=code_challenge,
@@ -359,7 +359,7 @@ class AuthService:
             target_id=session.user_id,
         )
         try:
-            return self._oidc.build_logout_url(
+            return await self._oidc.build_logout_url(
                 post_logout_redirect_uri=self.post_logout_redirect_uri,
                 id_token_hint=session.id_token_hint,
             )

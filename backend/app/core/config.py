@@ -13,8 +13,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,7 +54,10 @@ class Settings(BaseSettings):
         default="postgresql+asyncpg://usher:change_me_in_local_env@postgres:5432/usher_library"
     )
     backend_host: str = Field(default="0.0.0.0")
-    backend_port: int = Field(default=8000)
+    backend_port: int = Field(
+        default=8000,
+        validation_alias=AliasChoices("backend_port", "BACKEND_PORT", "PORT"),
+    )
 
     # --- Health probes ---
     # Short timeout for the connectivity probes. The /health endpoint
@@ -79,13 +83,23 @@ class Settings(BaseSettings):
     public_profile_cache_ttl_seconds: int = Field(default=120, ge=1)
     annotations_cache_ttl_seconds: int = Field(default=60, ge=1)
 
-    # --- Authentication (Keycloak OIDC) & server-side sessions ---
+    # --- Authentication (OIDC) & server-side sessions ---
     app_origin: str = Field(default="http://localhost:5173")
     keycloak_realm: str = Field(default="usher-library")
     keycloak_public_url: str = Field(default="http://localhost:8080")
     keycloak_internal_url: str = Field(default="http://keycloak:8080")
     keycloak_client_id: str = Field(default="usher-library-backend")
     keycloak_client_secret: str = Field(default="change_me_in_local_env")
+    # Optional generic OIDC Discovery settings (Zitadel, Auth0, Clerk, etc.).
+    # When `oidc_issuer_url` is set, GenericOidcClient is used instead of Keycloak.
+    oidc_issuer_url: str | None = Field(default=None)
+    oidc_client_id: str = Field(default="")
+    oidc_client_secret: str = Field(default="")
+    oidc_token_auth_method: Literal["client_secret_post", "client_secret_basic"] = Field(
+        default="client_secret_post"
+    )
+    oidc_discovery_ttl_seconds: float = Field(default=300.0, gt=0.0)
+    oidc_end_session_endpoint: str | None = Field(default=None)
     session_cookie_name: str = Field(default="usher_session")
     session_cookie_secure: bool = Field(default=True)
     session_idle_timeout_seconds: int = Field(default=1800, ge=60)

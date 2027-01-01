@@ -323,10 +323,10 @@ class _MemorySessionStore:
 
 
 class _DummyOidcClient:
-    def build_authorization_url(self, **_kwargs) -> str:
+    async def build_authorization_url(self, **_kwargs) -> str:
         return "http://localhost:8080/auth"
 
-    def build_logout_url(self, **_kwargs) -> str | None:
+    async def build_logout_url(self, **_kwargs) -> str | None:
         return None
 
     async def exchange_code_and_verify_id_token(self, **_kwargs):

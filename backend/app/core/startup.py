@@ -269,14 +269,13 @@ async def _inspect_db_state(settings) -> DbState:
     # the offline test suite to depend on it.
     import asyncpg
 
-    connection = await asyncpg.connect(
-        host=settings.postgres_host,
-        port=settings.postgres_port,
-        user=settings.postgres_user,
-        password=settings.postgres_password,
-        database=settings.postgres_db,
+    from app.infrastructure.database import build_asyncpg_connect_args
+
+    dsn, connect_kwargs = build_asyncpg_connect_args(
+        settings.database_url,
         timeout=settings.probe_timeout_seconds,
     )
+    connection = await asyncpg.connect(dsn, **connect_kwargs)
     try:
         has_alembic_version = bool(
             await connection.fetchval(_ALEMBIC_VERSION_EXISTS_SQL)
@@ -462,6 +461,9 @@ async def _amain() -> int:
                 postgres_password=settings.postgres_password,
                 database_url=settings.database_url,
                 keycloak_client_secret=settings.keycloak_client_secret,
+                oidc_issuer_url=settings.oidc_issuer_url,
+                oidc_client_id=settings.oidc_client_id,
+                oidc_client_secret=settings.oidc_client_secret,
             )
         )
     except InsecureProductionConfigError as exc:

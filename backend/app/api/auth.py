@@ -71,12 +71,36 @@ def get_auth_settings() -> Settings:
     return get_settings()
 
 
+def build_oidc_client(settings: Settings):
+    """Instantiate GenericOidcClient when OIDC_ISSUER_URL is configured, else Keycloak."""
+    from app.infrastructure.oidc_client import GenericOidcClient, KeycloakOidcClient
+
+    generic_issuer = (settings.oidc_issuer_url or "").strip()
+    if generic_issuer:
+        return GenericOidcClient(
+            issuer_url=generic_issuer,
+            client_id=settings.oidc_client_id,
+            client_secret=settings.oidc_client_secret,
+            token_auth_method=settings.oidc_token_auth_method,
+            end_session_endpoint_override=settings.oidc_end_session_endpoint,
+            timeout_seconds=settings.oidc_timeout_seconds,
+            discovery_ttl_seconds=settings.oidc_discovery_ttl_seconds,
+        )
+    return KeycloakOidcClient(
+        realm=settings.keycloak_realm,
+        public_url=settings.keycloak_public_url,
+        internal_url=settings.keycloak_internal_url,
+        client_id=settings.keycloak_client_id,
+        client_secret=settings.keycloak_client_secret,
+        timeout_seconds=settings.oidc_timeout_seconds,
+    )
+
+
 def get_auth_service(request: Request) -> AuthService:
     """Resolve or lazily initialize the ``AuthService`` on ``app.state``."""
     service: AuthService | None = getattr(request.app.state, "auth_service", None)
     if service is None:
         from app.infrastructure.database import create_async_db_engine
-        from app.infrastructure.oidc_client import KeycloakOidcClient
         from app.infrastructure.session_store import RedisSessionStore
         from app.infrastructure.user_repository import PostgresUserRepository
 
@@ -91,14 +115,7 @@ def get_auth_service(request: Request) -> AuthService:
             absolute_timeout_seconds=settings.session_absolute_timeout_seconds,
             timeout_seconds=settings.probe_timeout_seconds,
         )
-        oidc_client = KeycloakOidcClient(
-            realm=settings.keycloak_realm,
-            public_url=settings.keycloak_public_url,
-            internal_url=settings.keycloak_internal_url,
-            client_id=settings.keycloak_client_id,
-            client_secret=settings.keycloak_client_secret,
-            timeout_seconds=settings.oidc_timeout_seconds,
-        )
+        oidc_client = build_oidc_client(settings)
         service = AuthService(
             user_repository=PostgresUserRepository(engine),
             session_store=session_store,

@@ -553,10 +553,10 @@ class _MemSessionStore:
 
 
 class _DummyOidc:
-    def build_authorization_url(self, **_kwargs: Any) -> str:
+    async def build_authorization_url(self, **_kwargs: Any) -> str:
         return "http://localhost:8080/auth"
 
-    def build_logout_url(self, **_kwargs: Any) -> str | None:
+    async def build_logout_url(self, **_kwargs: Any) -> str | None:
         return None
 
     async def exchange_code_and_verify_id_token(self, **_kwargs: Any) -> Any:

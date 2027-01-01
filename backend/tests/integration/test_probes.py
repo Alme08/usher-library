@@ -97,6 +97,7 @@ class TestPostgresProbeAgainstDisposable:
             postgres_user="usher",
             postgres_password="verify",
             postgres_db="usher_verify",
+            database_url="postgresql+asyncpg://usher:verify@127.0.0.1:1/usher_verify",
             probe_timeout_seconds=1.0,
         )
         result = await check_postgres(settings)

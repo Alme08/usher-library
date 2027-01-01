@@ -182,7 +182,7 @@ class _FakeOidcClient:
         self.expected_code = "valid-auth-code"
         self.last_challenge: str | None = None
 
-    def build_authorization_url(
+    async def build_authorization_url(
         self,
         *,
         state: str,
@@ -198,7 +198,7 @@ class _FakeOidcClient:
             f"&code_challenge={code_challenge}&code_challenge_method=S256"
         )
 
-    def build_logout_url(
+    async def build_logout_url(
         self,
         *,
         post_logout_redirect_uri: str,

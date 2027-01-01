@@ -134,24 +134,16 @@ async def run_migrations_online_async() -> None:
     """Async variant of the online branch.
 
     Uses ``postgresql+asyncpg`` with ``NullPool`` so migrations share
-    the API driver without extra sync drivers or idle pool overhead.
-    The async engine factory is imported lazily so offline SQL
-    generation and unit tests do not require ``greenlet``.
+    the API driver without extra sync drivers or idle pool overhead,
+    including TLS normalization for managed PostgreSQL URLs.
     """
-    # Local import keeps the async SQLAlchemy machinery out of the
-    # import graph of the env module. Importing it eagerly would
-    # require ``greenlet`` to be installed in any environment that
-    # merely loads the env (e.g. the offline test suite, the
-    # ``alembic --sql`` flow).
-    from sqlalchemy.ext.asyncio import async_engine_from_config
+    from app.domain.db_url import normalize_postgres_url
+    from app.infrastructure.database import create_async_db_engine
 
     url = _resolve_database_url()
-    config.set_main_option("sqlalchemy.url", url)
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    normalized = normalize_postgres_url(url)
+    config.set_main_option("sqlalchemy.url", normalized.sqlalchemy_async_url)
+    connectable = create_async_db_engine(url, use_null_pool=True)
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
     await connectable.dispose()
@@ -160,15 +152,12 @@ async def run_migrations_online_async() -> None:
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode.
 
-    Dispatches to the async implementation when the configured URL
-    points at an async driver (``postgresql+asyncpg`` in this
-    project) and to a synchronous implementation otherwise. The
-    sync branch exists so the wiring also works for one-off runs
-    against a non-async driver without changing the migration
-    scripts.
+    Dispatches to the async implementation for PostgreSQL URLs so both
+    ``postgresql+asyncpg://`` and managed ``postgresql://``/``postgres://``
+    URLs share the same asyncpg driver and TLS normalization.
     """
     url = _resolve_database_url()
-    if url.startswith("postgresql+asyncpg"):
+    if url.startswith(("postgresql+asyncpg://", "postgresql://", "postgres://")):
         asyncio.run(run_migrations_online_async())
         return
 

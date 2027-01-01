@@ -1,8 +1,13 @@
-"""Keycloak OIDC HTTP client and RS256/JWKS ID-token verifier.
+"""OIDC HTTP clients (Keycloak and standard OIDC Discovery) and RS256/JWKS verifier.
 
-Separates ``keycloak_public_url`` (browser-facing authorization/logout endpoints
-and expected ``iss`` claim) from ``keycloak_internal_url`` (backend-to-Keycloak
-token exchange and JWKS retrieval over the internal Docker network).
+``KeycloakOidcClient`` separates ``keycloak_public_url`` (browser-facing
+authorization/logout endpoints and expected ``iss`` claim) from
+``keycloak_internal_url`` (backend-to-Keycloak token exchange and JWKS
+retrieval over the internal Docker network).
+
+``GenericOidcClient`` discovers endpoints from
+``/.well-known/openid-configuration`` for managed OIDC providers (Zitadel,
+Auth0, Clerk, etc.) with fail-closed issuer and HTTPS validation.
 """
 
 from __future__ import annotations
@@ -11,7 +16,8 @@ import hmac
 import json
 import logging
 import time
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 import httpx
@@ -148,7 +154,7 @@ class KeycloakOidcClient:
             self._http_client = httpx.AsyncClient(timeout=self._timeout_seconds)
         return self._http_client
 
-    def build_authorization_url(
+    async def build_authorization_url(
         self,
         *,
         state: str,
@@ -170,12 +176,12 @@ class KeycloakOidcClient:
         )
         return f"{self._public_base}/protocol/openid-connect/auth?{params}"
 
-    def build_logout_url(
+    async def build_logout_url(
         self,
         *,
         post_logout_redirect_uri: str,
         id_token_hint: str | None = None,
-    ) -> str:
+    ) -> str | None:
         params: dict[str, str] = {
             "client_id": self._client_id,
             "post_logout_redirect_uri": post_logout_redirect_uri,
@@ -275,6 +281,304 @@ class KeycloakOidcClient:
                 id_token,
                 refreshed_jwks,
                 expected_issuer=self._public_base,
+                expected_client_id=self._client_id,
+                expected_nonce=expected_nonce,
+            )
+
+        return VerifiedOidcTokens(identity=identity, id_token=id_token)
+
+    async def close(self) -> None:
+        if self._http_client is not None and self._owns_http_client:
+            try:
+                await self._http_client.aclose()
+            except Exception as exc:  # noqa: BLE001 - best-effort shutdown cleanup
+                logger.warning("OIDC HTTP client close failed: %s", exc)
+            finally:
+                self._http_client = None
+
+
+@dataclass(frozen=True)
+class _OidcDiscoveryMetadata:
+    """Validated subset of ``/.well-known/openid-configuration``."""
+
+    issuer: str
+    authorization_endpoint: str
+    token_endpoint: str
+    jwks_uri: str
+    end_session_endpoint: str | None
+
+
+class GenericOidcClient:
+    """Standard confidential OIDC client configured via OpenID Connect Discovery."""
+
+    def __init__(
+        self,
+        *,
+        issuer_url: str,
+        client_id: str,
+        client_secret: str,
+        token_auth_method: Literal["client_secret_post", "client_secret_basic"] = (
+            "client_secret_post"
+        ),
+        end_session_endpoint_override: str | None = None,
+        timeout_seconds: float = 5.0,
+        discovery_ttl_seconds: float = 300.0,
+        jwks_ttl_seconds: float = 300.0,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        self._configured_issuer = issuer_url.strip()
+        self._client_id = client_id
+        self._client_secret = client_secret
+        self._token_auth_method = token_auth_method
+        self._end_session_endpoint_override = (
+            end_session_endpoint_override.strip()
+            if end_session_endpoint_override and end_session_endpoint_override.strip()
+            else None
+        )
+        self._timeout_seconds = timeout_seconds
+        self._discovery_ttl_seconds = discovery_ttl_seconds
+        self._jwks_ttl_seconds = jwks_ttl_seconds
+        self._http_client = http_client
+        self._owns_http_client = http_client is None
+        self._discovery_cache: _OidcDiscoveryMetadata | None = None
+        self._discovery_fetched_at: float = 0.0
+        self._jwks_cache: dict[str, Any] | None = None
+        self._jwks_fetched_at: float = 0.0
+
+    def _get_http_client(self) -> httpx.AsyncClient:
+        if self._http_client is None:
+            self._http_client = httpx.AsyncClient(timeout=self._timeout_seconds)
+        return self._http_client
+
+    def _require_https_if_configured(self, label: str, url: str) -> None:
+        if self._configured_issuer.lower().startswith("https://") and not url.lower().startswith(
+            "https://"
+        ):
+            raise AuthInfrastructureError(
+                f"OIDC discovery returned non-HTTPS {label}"
+            )
+
+    async def _fetch_discovery(self, *, force_refresh: bool = False) -> _OidcDiscoveryMetadata:
+        now = time.monotonic()
+        if (
+            not force_refresh
+            and self._discovery_cache is not None
+            and (now - self._discovery_fetched_at) < self._discovery_ttl_seconds
+        ):
+            return self._discovery_cache
+
+        discovery_url = (
+            f"{self._configured_issuer.rstrip('/')}/.well-known/openid-configuration"
+        )
+        try:
+            response = await self._get_http_client().get(discovery_url)
+        except httpx.HTTPError as exc:
+            raise AuthInfrastructureError(
+                f"OIDC discovery document unreachable: {type(exc).__name__}"
+            ) from exc
+
+        if response.status_code != 200:
+            raise AuthInfrastructureError(
+                f"OIDC discovery document returned status {response.status_code}"
+            )
+
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise AuthInfrastructureError("OIDC discovery returned invalid JSON") from exc
+
+        if not isinstance(payload, dict):
+            raise AuthInfrastructureError("OIDC discovery payload malformed")
+
+        required_fields = (
+            "issuer",
+            "authorization_endpoint",
+            "token_endpoint",
+            "jwks_uri",
+        )
+        extracted: dict[str, str] = {}
+        for field in required_fields:
+            raw = payload.get(field)
+            if not isinstance(raw, str) or not raw.strip():
+                raise AuthInfrastructureError(f"OIDC discovery missing required field '{field}'")
+            extracted[field] = raw.strip()
+
+        if extracted["issuer"].rstrip("/") != self._configured_issuer.rstrip("/"):
+            raise AuthInfrastructureError("OIDC discovery issuer mismatch")
+
+        end_session_raw = payload.get("end_session_endpoint")
+        end_session_endpoint = (
+            end_session_raw.strip()
+            if isinstance(end_session_raw, str) and end_session_raw.strip()
+            else None
+        )
+        if self._end_session_endpoint_override is not None:
+            end_session_endpoint = self._end_session_endpoint_override
+
+        self._require_https_if_configured(
+            "authorization_endpoint", extracted["authorization_endpoint"]
+        )
+        self._require_https_if_configured("token_endpoint", extracted["token_endpoint"])
+        self._require_https_if_configured("jwks_uri", extracted["jwks_uri"])
+        if end_session_endpoint is not None:
+            self._require_https_if_configured("end_session_endpoint", end_session_endpoint)
+
+        metadata = _OidcDiscoveryMetadata(
+            issuer=extracted["issuer"],
+            authorization_endpoint=extracted["authorization_endpoint"],
+            token_endpoint=extracted["token_endpoint"],
+            jwks_uri=extracted["jwks_uri"],
+            end_session_endpoint=end_session_endpoint,
+        )
+        self._discovery_cache = metadata
+        self._discovery_fetched_at = now
+        return metadata
+
+    async def build_authorization_url(
+        self,
+        *,
+        state: str,
+        nonce: str,
+        code_challenge: str,
+        redirect_uri: str,
+    ) -> str:
+        metadata = await self._fetch_discovery()
+        params = urlencode(
+            {
+                "response_type": "code",
+                "client_id": self._client_id,
+                "redirect_uri": redirect_uri,
+                "scope": "openid profile email",
+                "state": state,
+                "nonce": nonce,
+                "code_challenge": code_challenge,
+                "code_challenge_method": "S256",
+            }
+        )
+        separator = "&" if "?" in metadata.authorization_endpoint else "?"
+        return f"{metadata.authorization_endpoint}{separator}{params}"
+
+    async def build_logout_url(
+        self,
+        *,
+        post_logout_redirect_uri: str,
+        id_token_hint: str | None = None,
+    ) -> str | None:
+        metadata = await self._fetch_discovery()
+        if not metadata.end_session_endpoint:
+            return None
+        params: dict[str, str] = {
+            "client_id": self._client_id,
+            "post_logout_redirect_uri": post_logout_redirect_uri,
+        }
+        if id_token_hint:
+            params["id_token_hint"] = id_token_hint
+        separator = "&" if "?" in metadata.end_session_endpoint else "?"
+        return f"{metadata.end_session_endpoint}{separator}{urlencode(params)}"
+
+    async def _fetch_jwks(
+        self,
+        jwks_uri: str,
+        *,
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        now = time.monotonic()
+        if (
+            not force_refresh
+            and self._jwks_cache is not None
+            and (now - self._jwks_fetched_at) < self._jwks_ttl_seconds
+        ):
+            return self._jwks_cache
+
+        try:
+            response = await self._get_http_client().get(jwks_uri)
+        except httpx.HTTPError as exc:
+            raise AuthInfrastructureError(
+                f"identity provider JWKS unreachable: {type(exc).__name__}"
+            ) from exc
+
+        if response.status_code != 200:
+            raise AuthInfrastructureError(
+                f"identity provider JWKS returned status {response.status_code}"
+            )
+
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise AuthInfrastructureError("identity provider returned invalid JWKS JSON") from exc
+
+        if not isinstance(payload, dict) or not isinstance(payload.get("keys"), list):
+            raise AuthInfrastructureError("identity provider JWKS payload malformed")
+
+        self._jwks_cache = payload
+        self._jwks_fetched_at = now
+        return payload
+
+    async def exchange_code_and_verify(
+        self,
+        *,
+        code: str,
+        code_verifier: str,
+        expected_nonce: str,
+        redirect_uri: str,
+    ) -> VerifiedOidcTokens:
+        metadata = await self._fetch_discovery()
+        form_data: dict[str, str] = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "code_verifier": code_verifier,
+        }
+        request_auth: httpx.BasicAuth | None = None
+        if self._token_auth_method == "client_secret_basic":
+            request_auth = httpx.BasicAuth(self._client_id, self._client_secret)
+        else:
+            form_data["client_id"] = self._client_id
+            form_data["client_secret"] = self._client_secret
+
+        try:
+            response = await self._get_http_client().post(
+                metadata.token_endpoint,
+                data=form_data,
+                auth=request_auth,
+            )
+        except httpx.HTTPError as exc:
+            raise AuthInfrastructureError(
+                f"identity provider token endpoint unreachable: {type(exc).__name__}"
+            ) from exc
+
+        if response.status_code >= 500:
+            raise AuthInfrastructureError(
+                f"identity provider token endpoint returned status {response.status_code}"
+            )
+        if response.status_code != 200:
+            raise AuthenticationFailedError("Authorization code exchange rejected.")
+
+        try:
+            token_payload = response.json()
+        except ValueError as exc:
+            raise AuthInfrastructureError("identity provider returned invalid token JSON") from exc
+
+        id_token = token_payload.get("id_token") if isinstance(token_payload, dict) else None
+        if not isinstance(id_token, str) or not id_token:
+            raise AuthenticationFailedError("Identity provider response missing ID token.")
+
+        jwks = await self._fetch_jwks(metadata.jwks_uri, force_refresh=False)
+        try:
+            identity = verify_id_token_with_jwks(
+                id_token,
+                jwks,
+                expected_issuer=metadata.issuer,
+                expected_client_id=self._client_id,
+                expected_nonce=expected_nonce,
+            )
+        except AuthenticationFailedError:
+            # Retry once with fresh JWKS in case the identity provider rotated keys.
+            refreshed_jwks = await self._fetch_jwks(metadata.jwks_uri, force_refresh=True)
+            identity = verify_id_token_with_jwks(
+                id_token,
+                refreshed_jwks,
+                expected_issuer=metadata.issuer,
                 expected_client_id=self._client_id,
                 expected_nonce=expected_nonce,
             )

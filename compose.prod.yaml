@@ -77,8 +77,8 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: infra/backend/Dockerfile
     restart: unless-stopped
     environment:
       POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
