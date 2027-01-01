@@ -18,18 +18,26 @@
   --usher-font: "EB Garamond", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
 }
 
-/* Replace default gray polygon backdrop with warm lamplit study desk */
+/* Replace default gray polygon backdrop with a single fixed warm lamplit study desk
+ * on html so tall forms (Register) never clip or double-stack the radial gradient. */
 html,
-body,
-.login-pf,
-.login-pf body {
-  min-height: 100vh;
+.login-pf {
+  height: auto !important;
+  min-height: 100% !important;
   background-color: var(--usher-desk) !important;
   background-image:
     radial-gradient(ellipse 64% 52% at 50% 34%, rgba(210, 178, 134, 0.085), transparent 64%),
     radial-gradient(circle at 20% 80%, rgba(107, 52, 56, 0.08), transparent 52%) !important;
   background-repeat: no-repeat !important;
   background-size: cover !important;
+  background-attachment: fixed !important;
+}
+
+body,
+.login-pf body {
+  height: auto !important;
+  min-height: 100vh !important;
+  background: transparent !important;
   font-family: var(--usher-font) !important;
   color: var(--usher-ink) !important;
   -webkit-font-smoothing: antialiased;
@@ -99,13 +107,27 @@ div.kc-logo-text::after {
 }
 
 .login-pf-header {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 0.35rem !important;
   margin-bottom: 1.5rem !important;
   padding-bottom: 0.9rem !important;
   border-bottom: 1px solid var(--usher-rule) !important;
 }
 
+.login-pf-header .subtitle {
+  float: none !important;
+  margin: 0 !important;
+  text-align: center !important;
+  font-size: 0.9rem !important;
+  font-style: italic !important;
+  color: var(--usher-ink-muted) !important;
+}
+
 #kc-page-title {
   margin: 0 !important;
+  width: 100% !important;
   font-family: var(--usher-font) !important;
   font-size: 1.65rem !important;
   font-weight: 500 !important;
