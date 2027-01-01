@@ -31,8 +31,8 @@ https://github.com/user-attachments/assets/207f9294-8ee6-469f-8669-6385db7b0008
 flowchart LR
     Reader["Reader Browser"] -->|HTTPS same-origin| Edge["Vercel Edge (Static SPA + /api & /auth Proxy + CSP/HSTS)"]
     Edge -->|/api/* & /auth/*| API["FastAPI Modular Monolith (Render Docker)"]
-    API -->|Source of truth (TLS)| PG[("Neon PostgreSQL")]
-    API -->|Sessions, Rate Limit Lua, Read Cache (TLS)| Redis[("Upstash Redis")]
+    API -->|Source of truth via TLS| PG[("Neon PostgreSQL")]
+    API -->|Sessions, Rate Limit Lua, Read Cache via TLS| Redis[("Upstash Redis")]
     API -->|OIDC Discovery, PKCE & JWKS| OIDC["Zitadel (Managed OIDC IdP)"]
 ```
 
