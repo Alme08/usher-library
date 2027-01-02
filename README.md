@@ -1,4 +1,7 @@
 # Usher Library
+[![CI](https://github.com/Alme08/usher-library/actions/workflows/ci.yml/badge.svg)](https://github.com/Alme08/usher-library/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/demo-live%20on%20Vercel-000000?logo=vercel)](https://usher-library.vercel.app)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 > *Turn reading into a visible conversation between readers across time.*
 
